@@ -107,8 +107,17 @@ build-dir = "build/{wheel_tag}"
 cmake.build-type = "Release"
 cmake.version = ">=3.23"
 ninja.version = ">=1.11"
+# Local-only files must not reach the sdist.
+sdist.exclude = [ "*.swp", ".claude/" ]
 # Vendor the pinned SWMM source into the sdist so it builds offline.
-sdist.include = [ "extern/Stormwater-Management-Model" ]
+sdist.include = [
+  # The submodule's generated headers and gitlink must not reach the sdist.
+  "!extern/Stormwater-Management-Model/.git",
+  "!extern/Stormwater-Management-Model/src/outfile/include/swmm_output_export.h",
+  "!extern/Stormwater-Management-Model/src/solver/include/toolkit_export.h",
+  "!extern/Stormwater-Management-Model/src/solver/version.h",
+  "extern/Stormwater-Management-Model",
+]
 # Keep wheels lean: ship only the runtime bin/ + lib/, not headers/cmake config.
 wheel.exclude = [
   "swmmer/_engine/cmake/**",
