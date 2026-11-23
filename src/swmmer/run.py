@@ -529,13 +529,17 @@ class SWMMResults:
         units = self._int_array(self._lib.SMO_getUnits)
         self.flow_units = _FLOW_UNITS[units[1]] if len(units) > 1 else "?"
         step = ct.c_int()
-        self._lib.SMO_getTimes(self._handle, _REPORT_STEP, ct.byref(step))
+        self._check(
+            self._lib.SMO_getTimes(self._handle, _REPORT_STEP, ct.byref(step)), "SMO_getTimes"
+        )
         self.report_step = step.value  # seconds between reporting periods
         nper = ct.c_int()
-        self._lib.SMO_getTimes(self._handle, _NUM_PERIODS, ct.byref(nper))
+        self._check(
+            self._lib.SMO_getTimes(self._handle, _NUM_PERIODS, ct.byref(nper)), "SMO_getTimes"
+        )
         self.n_periods = nper.value
         date = ct.c_double()
-        self._lib.SMO_getStartDate(self._handle, ct.byref(date))
+        self._check(self._lib.SMO_getStartDate(self._handle, ct.byref(date)), "SMO_getStartDate")
         self._start_date_num = date.value  # SWMM date (days since epoch) of the run start
         self.start_date = _swmm_date_to_datetime(date.value)
         self._names: dict[int, dict[str, int]] = {}
@@ -571,6 +575,9 @@ class SWMMResults:
         """Return the per-period SWMM dates (days since epoch) read from the file (cached)."""
         if self._dates is None:
             self._require_open()
+            if self.n_periods == 0:
+                self._dates = np.empty(0, dtype=np.float64)
+                return self._dates
             arr, length = ct.POINTER(ct.c_double)(), ct.c_int()
             self._check(
                 self._lib.SMO_getDateSeries(

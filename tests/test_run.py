@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 from pathlib import Path
 
 import pytest
@@ -74,3 +75,26 @@ def test_find_engine_ignores_script_launcher_on_path(tmp_path, monkeypatch):
         find_engine()
     launcher.write_bytes(b"\xcf\xfa\xed\xfe binary")
     assert find_engine() == launcher
+
+
+def test_results_check_times_return_codes(good_inp, monkeypatch):
+    _, out = run_swmm(good_inp)
+    real = ctypes.CDLL
+
+    class FailingTimes:
+        def __init__(self, path):
+            self._lib = real(path)
+
+        def __getattr__(self, name):
+            return (lambda *_: 5) if name == "SMO_getTimes" else getattr(self._lib, name)
+
+    monkeypatch.setattr(ctypes, "CDLL", FailingTimes)
+    with pytest.raises(RuntimeError, match="SMO_getTimes"):
+        SWMMResults(out)
+
+
+def test_results_without_periods_have_empty_time_axis(good_inp):
+    _, out = run_swmm(good_inp)
+    with SWMMResults(out) as res:
+        res.n_periods = 0
+        assert res.times == []
