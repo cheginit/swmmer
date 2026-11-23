@@ -139,11 +139,6 @@ if.env.CIBUILDWHEEL = true
 if.platform-system = "darwin"
 cmake.args = [ "-GXcode", "-DCMAKE_OSX_DEPLOYMENT_TARGET:STRING=11.0" ]
 
-# One engine build tree per env: a shared tree reuses another env's cached
-# toolchain and libomp paths.
-[tool.pixi.activation.env]
-SKBUILD_BUILD_DIR = "$CONDA_PREFIX/swmmer-build"
-
 [tool.pixi.dependencies]
 # Conda holds ONLY the system/build toolchain (CMake, Ninja, the OpenMP runtime,
 # and the compilers on Linux and Windows) that every environment needs to compile
@@ -213,6 +208,11 @@ typecheck = "pyright"
 [tool.pixi.pypi-dependencies]
 swmmer = { path = ".", editable = true }
 
+# One engine build tree per env: a shared tree reuses another env's cached toolchain
+# and libomp paths. ($CONDA_PREFIX does not expand in Windows activation.)
+[tool.pixi.target.linux-64.activation.env]
+SKBUILD_BUILD_DIR = "$CONDA_PREFIX/swmmer-build"
+
 # macOS builds with the Xcode command-line tools' clang and linker (still linking
 # the conda llvm-openmp): conda's ld64 cannot read the arm64e.x1 stubs of the
 # macOS 27 SDK.
@@ -223,6 +223,7 @@ cxx-compiler = "*"
 # Point find_package(OpenMP) at the env's llvm-openmp, ahead of a Homebrew libomp.
 [tool.pixi.target.osx-arm64.activation.env]
 OpenMP_ROOT = "$CONDA_PREFIX"
+SKBUILD_BUILD_DIR = "$CONDA_PREFIX/swmmer-build"
 
 [tool.pixi.target.win-64.dependencies]
 c-compiler = "*"

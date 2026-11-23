@@ -40,9 +40,11 @@ add_subdirectory(${SWMM_DIR} ${CMAKE_BINARY_DIR}/swmm-build)
 # consumed it (find_package is an imported target -- build never re-reads it).
 swmm_engine_openmp_post(${SWMM_DIR})
 
-# Local macOS builds link the env's libomp, but install rewrites the engine's
-# rpaths to the bundle-relative ones; keep the libomp directory on them.
+# Local macOS builds link the env's libomp. Install its real file next to the engine
+# libraries (runswmm finds ../lib, libswmm5 its own directory) so the wheel carries
+# its OpenMP runtime and runs from any env that reuses it.
 if(APPLE AND NOT DEFINED ENV{CIBUILDWHEEL} AND OpenMP_libomp_LIBRARY)
-  get_filename_component(_swmm_omp_dir "${OpenMP_libomp_LIBRARY}" DIRECTORY)
-  set_property(TARGET runswmm swmm5 APPEND PROPERTY INSTALL_RPATH "${_swmm_omp_dir}")
+  file(REAL_PATH "${OpenMP_libomp_LIBRARY}" _swmm_omp_real)
+  get_filename_component(_swmm_omp_name "${OpenMP_libomp_LIBRARY}" NAME)
+  install(FILES "${_swmm_omp_real}" DESTINATION lib RENAME "${_swmm_omp_name}")
 endif()
