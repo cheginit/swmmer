@@ -11,15 +11,19 @@ Each dataclass provides:
 
 from __future__ import annotations
 
-__lazy_modules__ = ["collections", "collections.abc", "datetime"]
+__lazy_modules__ = ["collections.abc", "datetime"]
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from typing import Any, ClassVar, Literal, Self, get_args
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, get_args
+
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
 
 # Type aliases for SWMM options
 FlowUnits = Literal["CFS", "GPM", "MGD", "CMS", "LPS", "MLD"]
+_US_FLOW_UNITS = frozenset(("CFS", "GPM", "MGD"))
 InfiltrationType = Literal[
     "HORTON", "MODIFIED_HORTON", "GREEN_AMPT", "MODIFIED_GREEN_AMPT", "CURVE_NUMBER"
 ]
@@ -151,8 +155,9 @@ class SWMMOptions:
     # SWMM-recommended dummy surface area at junctions (SWMM manual Sec.
     # A.5), stabilizes DYNWAVE at tiny/shallow manholes that would
     # otherwise see rapid level changes and fail iteration convergence.
-    # 1.167 m^2 = 12.57 sq ft, the EPA SWMM reference value.
-    min_surfarea: float = 1.167
+    # None picks the EPA SWMM reference value in the model's units:
+    # 1.167 m^2 for SI flow units, 12.566 sq ft for US ones.
+    min_surfarea: float | None = None
     # Bump iteration cap from 8 to 20 to reduce "max trials exceeded"
     # continuity errors at junctions with parallel orifice/weir links and
     # frequent surcharging.
@@ -219,6 +224,8 @@ class SWMMOptions:
             self.report_start_date = self.start_date
         if self.report_start_time is None:
             self.report_start_time = self.start_time
+        if self.min_surfarea is None:
+            self.min_surfarea = 12.566 if self.flow_units in _US_FLOW_UNITS else 1.167
 
     @classmethod
     def from_rain_data(
@@ -729,9 +736,9 @@ class WeirDefaults:
 
     weir_type: WeirType = "TRANSVERSE"
     crest_height: float = 0.0
-    # SI sharp-crested transverse-weir coefficient (matches the default
-    # metric/LPS flow units).  This is only a fallback, used when a weir is
-    # written without an explicit ``disch_coeff``.
+    # SI sharp-crested transverse-weir coefficient; ``SWMMInputGenerator``
+    # writes the US value (3.33) for US flow units.  This is only a fallback,
+    # used when a weir is written without an explicit ``disch_coeff``.
     disch_coeff: float = 1.84
     flap_gate: YesNo = "YES"
     end_con: float = 0.0
@@ -996,9 +1003,8 @@ class SubcatchmentDefaults:
 class SubareaDefaults:
     """Default values for subareas.
 
-    Units depend on SWMM FLOW_UNITS setting:
-    - US units: inches for depression storage, Manning's n dimensionless
-    - SI units: mm for depression storage
+    Depression storage is given in inches; ``SWMMInputGenerator`` writes it
+    in mm for SI flow units (CMS/LPS/MLD). Manning's n is dimensionless.
 
     Defaults from SWMM 5 Reference Manual Vol. I, Table 4-2.
     """
@@ -1052,9 +1058,8 @@ class SubareaDefaults:
 class InfiltrationHortonDefaults:
     """Default values for Horton infiltration.
 
-    SWMM interprets units according to the FLOW_UNITS setting:
-    - US units (CFS/GPM/MGD): in/hr for rates, inches for max_infil
-    - SI units (CMS/LPS/MLD): mm/hr for rates, mm for max_infil
+    Rates are given in in/hr and max_infil in inches; ``SWMMInputGenerator``
+    writes them in mm/hr and mm for SI flow units (CMS/LPS/MLD).
 
     Defaults represent typical sandy/silty soils with moderate infiltration.
     Based on SWMM 5 Reference Manual Vol. I, Table 4-9.
@@ -1656,3 +1661,25 @@ class CoordinateDefaults:
         y = overrides.get("Y", overrides.get("y", self.y))
         w = self._widths
         return f"{name:<{w[0]}} {_format_value(x):<{w[1]}} {_format_value(y)}"
+
+
+# Defaults stated in inches or in/hr (SWMM's US units), written in mm or mm/hr
+# for SI models.
+_INCH_FIELDS: dict[type, tuple[str, ...]] = {
+    SubareaDefaults: ("s_imperv", "s_perv"),
+    InfiltrationHortonDefaults: ("max_rate", "min_rate", "max_infil"),
+    InfiltrationGreenAmptDefaults: ("suction", "hyd_con"),
+    InfiltrationCurveNumberDefaults: ("hyd_con",),
+}
+# Defaults stated in SI units, with the factor that gives the US value. A weir
+# coefficient scales with the square root of length.
+_SI_TO_US: dict[type, dict[str, float]] = {WeirDefaults: {"disch_coeff": 1 / 0.3048**0.5}}
+
+
+def in_flow_units[T: DataclassInstance](defaults: T, flow_units: str) -> T:
+    """Return a copy of ``defaults`` with its unit-bearing values in ``flow_units``' system."""
+    if flow_units in _US_FLOW_UNITS:
+        scale = _SI_TO_US.get(type(defaults), {})
+    else:
+        scale = dict.fromkeys(_INCH_FIELDS.get(type(defaults), ()), 25.4)
+    return replace(defaults, **{f: getattr(defaults, f) * k for f, k in scale.items()})
