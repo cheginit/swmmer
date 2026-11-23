@@ -6,9 +6,10 @@ with default values for any sections not specified.
 
 from __future__ import annotations
 
-__lazy_modules__ = ["pathlib", "swmmer._paths", "swmmer.defaults"]
+__lazy_modules__ = ["datetime", "pathlib", "swmmer._paths", "swmmer.defaults"]
 
 from dataclasses import dataclass, field
+from datetime import date, datetime, time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -48,6 +49,17 @@ if TYPE_CHECKING:
     from io import TextIOWrapper
 
     from .defaults import InfiltrationType
+
+
+def _ts_cell(value: Any) -> str:
+    """Format a TIMESERIES date or time cell; datetimes become ``MM/DD/YYYY HH:MM:SS``."""
+    if isinstance(value, datetime):
+        return value.strftime("%m/%d/%Y %H:%M:%S")
+    if isinstance(value, date):
+        return value.strftime("%m/%d/%Y")
+    if isinstance(value, time):
+        return value.strftime("%H:%M:%S")
+    return str(value)
 
 
 def _write_section_header(
@@ -383,15 +395,15 @@ class SWMMInputGenerator:
 
                 times = data.get("Times", data.get("times", []))
                 values = data.get("Values", data.get("values", []))
-                f.writelines(f"{name:<20} {t:<10} {v}\n" for t, v in zip(times, values))
+                f.writelines(f"{name:<20} {_ts_cell(t):<10} {v}\n" for t, v in zip(times, values))
             elif isinstance(data, list):
                 for item in data:
                     if len(item) == 2:
                         t, v = item
-                        f.write(f"{name:<20} {t:<10} {v}\n")
+                        f.write(f"{name:<20} {_ts_cell(t):<10} {v}\n")
                     else:
                         d, t, v = item
-                        f.write(f"{name:<20} {d:<10} {t:<10} {v}\n")
+                        f.write(f"{name:<20} {_ts_cell(d):<10} {_ts_cell(t):<10} {v}\n")
 
     def _write_patterns(self, f: TextIOWrapper) -> None:
         """Write PATTERNS section."""
