@@ -293,3 +293,17 @@ def test_projected_coordinates_keep_full_precision(tmp_path: Path):
         ["C1", "500124.5", "4649776.75"],
     ]
     assert _inp_rows(text, "Polygons")[1] == ["S1", "500125.125", "4649777.0"]
+
+
+def test_from_rain_data_takes_a_time_only_with_its_date_from_the_rain():
+    from datetime import datetime
+
+    rain = [datetime(2000, 1, 1, 6, 0), datetime(2000, 1, 1, 18, 0)]
+    both = SWMMOptions.from_rain_data(rain)
+    assert (both.start_date, both.start_time) == ("01/01/2000", "06:00:00")
+    assert both.end_date is not None
+    assert both.end_time is not None
+
+    given = SWMMOptions.from_rain_data(rain, start_date="01/01/2000", end_date="01/01/2000")
+    # The caller's dates keep the validated day window (00:00:00 to 23:59:00).
+    assert (given.start_time, given.end_time) == ("00:00:00", "23:59:00")

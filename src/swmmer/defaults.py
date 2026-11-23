@@ -303,9 +303,16 @@ class SWMMOptions:
             "end_date": end_dt.strftime("%m/%d/%Y"),
             "end_time": end_dt.strftime("%H:%M:%S"),
         }
-        for k, v in defaults.items():
-            if kwargs.get(k) is None:
-                kwargs[k] = v
+        # A time of day from the rain only goes with a date from the rain.
+        from_rain = {k for k in defaults if kwargs.get(k) is None}
+        kwargs.update(
+            {
+                k: v
+                for k, v in defaults.items()
+                if k in from_rain
+                and (k.endswith("_date") or k.replace("_time", "_date") in from_rain)
+            }
+        )
         return cls(**kwargs)
 
     def to_inp_section(self) -> str:
