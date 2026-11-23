@@ -109,3 +109,28 @@ def test_default_groundwater_row_runs_in_the_engine(tmp_path):
 def test_groundwater_columns_stay_aligned_when_a_middle_one_is_set():
     row = GroundwaterDefaults().to_inp_row("S1", aquifer="AQ", node="J1", ebot=3)
     assert row.split()[10:] == ["*", "3", "*", "*"]
+
+
+def _rain_free(**sections):
+    return build_model(
+        raingages={"RG1": {"format": "INTENSITY", "interval": "0:06", "source": "TIMESERIES"}},
+        timeseries={"RG1": [(datetime(2000, 1, 1), 0.0)]},
+        **sections,
+    )
+
+
+def test_tabular_outlet_runs_in_the_engine(tmp_path):
+    gen = _rain_free(
+        conduits={},
+        xsections={},
+        curves={"CRV": {"Type": "Rating", "X-Values": [0, 1, 2], "Y-Values": [0, 5, 10]}},
+        outlets={
+            "OL1": {
+                "inlet_node": "J1",
+                "outlet_node": "O1",
+                "outlet_type": "TABULAR/DEPTH",
+                "qcoeff": "CRV",
+            }
+        },
+    )
+    run_model(gen, tmp_path)

@@ -841,11 +841,16 @@ class OutletDefaults:
             "FlapGate": overrides.get("FlapGate", overrides.get("flap_gate", self.flap_gate)),
         }
         w = self._widths
-        return (
+        head = (
             f"{name:<{w[0]}} {inlet:<{w[1]}} {outlet:<{w[2]}} "
             f"{_format_value(data['OutflowHeight']):<{w[3]}} {data['OutletType']:<{w[4]}} "
-            f"{_format_value(data['Qcoeff']):<{w[5]}} {_format_value(data['Qexpon']):<{w[6]}} "
-            f"{data['FlapGate']}"
+        )
+        if str(data["OutletType"]).startswith("TABULAR"):
+            # TABULAR: Qcoeff holds the curve name and there is no exponent column.
+            return f"{head}{data['Qcoeff']:<{w[5]}} {data['FlapGate']}"
+        return (
+            f"{head}{_format_value(data['Qcoeff']):<{w[5]}} "
+            f"{_format_value(data['Qexpon']):<{w[6]}} {data['FlapGate']}"
         )
 
 
