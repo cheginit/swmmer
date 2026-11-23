@@ -327,6 +327,13 @@ def _raise_on_model_errors(inp: Path, rpt: Path, out: Path) -> None:
         raise RuntimeError(msg)
 
 
+def _same_file(a: Path, b: Path) -> bool:
+    """Return whether two paths name one file, by resolved path or inode."""
+    if a.resolve() == b.resolve():
+        return True
+    return a.exists() and b.exists() and a.samefile(b)
+
+
 def run_swmm(
     inp: str | Path,
     rpt: str | Path | None = None,
@@ -367,6 +374,8 @@ def run_swmm(
         If ``inp`` (or an explicit ``engine``) does not exist.
     IsADirectoryError
         If ``inp`` is a directory.
+    ValueError
+        If ``rpt`` or ``out`` is the same file as ``inp`` or the engine.
     RuntimeError
         If the engine exits with a non-zero return code, or SWMM reports
         ``ERROR`` lines for the model (the engine exits 0 then).  Any ``rpt`` and
@@ -377,6 +386,11 @@ def run_swmm(
     rpt = prepare_output_file(rpt or inp.with_suffix(".rpt"), what="SWMM report file")
     out = prepare_output_file(out or inp.with_suffix(".out"), what="SWMM output file")
     engine = resolve_input_file(engine, what="runswmm engine") if engine else find_engine()
+    for outp, what in ((rpt, "report"), (out, "output")):
+        for src in (inp, engine):
+            if _same_file(outp, src):
+                msg = f"the {what} path would overwrite {src}: {outp}"
+                raise ValueError(msg)
     cmd = [str(engine), str(inp), str(rpt), str(out)]
     # A stale pair from an earlier run must not pass for this run's results.
     rpt.unlink(missing_ok=True)

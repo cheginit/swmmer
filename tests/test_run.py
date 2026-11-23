@@ -150,3 +150,20 @@ def test_time_axis_starts_one_report_step_after_start_date(tmp_path):
         assert res.times[0] - res.start_date == timedelta(seconds=res.report_step)
         assert res.times_hours[0] == pytest.approx(res.report_step / 3600, abs=1e-3)
         assert res.start_date != datetime(1998, 1, 1)
+
+
+@pytest.mark.parametrize("victim", ["inp", "engine"])
+@pytest.mark.parametrize("target", ["rpt", "out"])
+@pytest.mark.parametrize("link", [False, True])
+def test_run_swmm_rejects_output_aliasing_input_or_engine(good_inp, tmp_path, victim, target, link):
+    fake_engine = tmp_path / "engine"  # a stand-in, so a regression cannot delete the real one
+    fake_engine.write_bytes(b"x")
+    protected = {"inp": good_inp, "engine": fake_engine}[victim]
+    path = protected
+    if link:
+        path = tmp_path / "alias"
+        path.symlink_to(protected)
+    with pytest.raises(ValueError, match="would overwrite"):
+        run_swmm(good_inp, engine=fake_engine, **{target: path})
+    assert good_inp.exists()
+    assert fake_engine.exists()
