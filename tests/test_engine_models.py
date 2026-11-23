@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +16,7 @@ from swmmer import (
     run_swmm,
     write_rain_dat,
 )
-from swmmer.defaults import RaingageDefaults
+from swmmer.defaults import GroundwaterDefaults, RaingageDefaults
 
 
 def build_model(**sections: Any) -> SWMMInputGenerator:
@@ -93,3 +94,18 @@ def test_hyetograph_raingage_props_match_the_written_rain_file(tmp_path):
 
 def test_default_raingage_format_is_intensity():
     assert RaingageDefaults().format == "INTENSITY"
+
+
+def test_default_groundwater_row_runs_in_the_engine(tmp_path):
+    gen = build_model(
+        raingages={"RG1": {"format": "INTENSITY", "interval": "0:06", "source": "TIMESERIES"}},
+        timeseries={"RG1": [(datetime(2000, 1, 1), 0.0)]},
+        aquifers={"AQ": {}},
+        groundwater={"S1": {"aquifer": "AQ", "node": "J1", "esurf": 20}},
+    )
+    run_model(gen, tmp_path)
+
+
+def test_groundwater_columns_stay_aligned_when_a_middle_one_is_set():
+    row = GroundwaterDefaults().to_inp_row("S1", aquifer="AQ", node="J1", ebot=3)
+    assert row.split()[10:] == ["*", "3", "*", "*"]

@@ -1581,10 +1581,11 @@ class GroundwaterDefaults:
     b2: float = 0.0
     a3: float = 0.0
     dsw: float = 0.0
-    egwt: str = ""
-    ebot: str = ""
-    wgr: str = ""
-    umc: str = ""
+    # "*" keeps the column in place so SWMM falls back to its own value.
+    egwt: str = "*"
+    ebot: str = "*"
+    wgr: str = "*"
+    umc: str = "*"
 
     _columns: ClassVar[list[str]] = [
         "Subcatchment",
