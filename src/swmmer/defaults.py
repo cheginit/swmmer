@@ -7,6 +7,9 @@ Each dataclass provides:
 - Default values for all fields
 - columns(): Class method returning column names for the INP section header
 - to_inp_row(name, **overrides): Method to generate a formatted INP file row
+
+Every default is in SI units (m, m^2, mm, mm/hr, and the SI weir coefficient).
+``SWMMInputGenerator`` converts them for models with US flow units.
 """
 
 from __future__ import annotations
@@ -467,16 +470,16 @@ class StorageDefaults:
     """
 
     invert_elev: float = 0.0
-    max_depth: float = 10.0
+    max_depth: float = 10.0  # m
     init_depth: float = 0.0
     storage_curve: StorageCurveType = "FUNCTIONAL"
-    coefficient: float = 1000.0
+    coefficient: float = 1000.0  # m^2 with the default exponent of 0
     exponent: float = 0.0
     constant: float = 0.0
     ponded_area: float = 0.0  # SWMM SurDepth, above-MaxDepth ponding (not a planar area)
     evap_frac: float = 0.0
-    psi: float = 0.0  # Green-Ampt suction head (mm or inches)
-    ksat: float = 0.0  # Green-Ampt saturated conductivity (mm/hr or in/hr)
+    psi: float = 0.0  # Green-Ampt suction head (mm)
+    ksat: float = 0.0  # Green-Ampt saturated conductivity (mm/hr)
     imd: float = 0.0  # Green-Ampt initial moisture deficit (dimensionless)
 
     _columns: ClassVar[list[str]] = [
@@ -570,10 +573,10 @@ class ConduitDefaults:
 
     length: float = 0.0
     roughness: float = 0.01
-    in_offset: float = 0.0001
-    out_offset: float = 0.0001
+    in_offset: float = 0.0001  # m
+    out_offset: float = 0.0001  # m
     init_flow: float = 0.0
-    max_flow: float = 10000000000.0
+    max_flow: float = 0.0  # SWMM reads 0 as no limit
 
     _columns: ClassVar[list[str]] = [
         "Name",
@@ -852,7 +855,7 @@ class XSectionDefaults:
     """Default values for cross-sections."""
 
     shape: XSectionShape = "CIRCULAR"
-    geom1: float = 1.0
+    geom1: float = 1.0  # m
     geom2: float = 0.0
     geom3: float = 0.0
     geom4: float = 0.0
@@ -1001,16 +1004,16 @@ class SubcatchmentDefaults:
 class SubareaDefaults:
     """Default values for subareas.
 
-    Depression storage is given in inches; ``SWMMInputGenerator`` writes it
-    in mm for SI flow units (CMS/LPS/MLD). Manning's n is dimensionless.
+    Depression storage is in mm; ``SWMMInputGenerator`` writes it in inches for
+    US flow units (CFS/GPM/MGD). Manning's n is dimensionless.
 
     Defaults from SWMM 5 Reference Manual Vol. I, Table 4-2.
     """
 
     n_imperv: float = 0.015  # Manning's n for impervious (typical concrete/asphalt)
     n_perv: float = 0.15  # Manning's n for pervious (grass/turf)
-    s_imperv: float = 0.05  # impervious depression storage (in)
-    s_perv: float = 0.10  # pervious depression storage (in)
+    s_imperv: float = 1.27  # impervious depression storage (mm; 0.05 in)
+    s_perv: float = 2.54  # pervious depression storage (mm; 0.1 in)
     pct_zero: float = 25.0  # percent of impervious with no depression storage
     route_to: SubareaRouteTo = "OUTLET"
     pct_routed: str = ""
@@ -1056,18 +1059,18 @@ class SubareaDefaults:
 class InfiltrationHortonDefaults:
     """Default values for Horton infiltration.
 
-    Rates are given in in/hr and max_infil in inches; ``SWMMInputGenerator``
-    writes them in mm/hr and mm for SI flow units (CMS/LPS/MLD).
+    Rates are in mm/hr and max_infil in mm; ``SWMMInputGenerator`` writes them
+    in in/hr and inches for US flow units (CFS/GPM/MGD).
 
     Defaults represent typical sandy/silty soils with moderate infiltration.
     Based on SWMM 5 Reference Manual Vol. I, Table 4-9.
     """
 
-    max_rate: float = 3.0  # initial infiltration rate (in/hr)
-    min_rate: float = 0.5  # minimum steady-state rate (in/hr)
+    max_rate: float = 76.2  # initial infiltration rate (mm/hr; 3 in/hr)
+    min_rate: float = 12.7  # minimum steady-state rate (mm/hr; 0.5 in/hr)
     decay: float = 4.0  # decay constant (1/hr)
     dry_time: float = 7.0  # time to fully dry out (days)
-    max_infil: float = 0.0  # maximum infiltration volume (0 = unlimited)
+    max_infil: float = 0.0  # maximum infiltration volume (mm; 0 = unlimited)
 
     _columns: ClassVar[list[str]] = [
         "Subcatchment",
@@ -1105,8 +1108,8 @@ class InfiltrationHortonDefaults:
 class InfiltrationGreenAmptDefaults:
     """Default values for Green-Ampt infiltration."""
 
-    suction: float = 3.5
-    hyd_con: float = 0.5
+    suction: float = 88.9  # mm (3.5 in)
+    hyd_con: float = 12.7  # mm/hr (0.5 in/hr)
     imd_max: float = 0.25
 
     _columns: ClassVar[list[str]] = ["Subcatchment", "Suction", "HydCon", "IMDmax"]
@@ -1136,7 +1139,7 @@ class InfiltrationCurveNumberDefaults:
     """Default values for Curve Number infiltration."""
 
     curve_num: float = 75.0
-    hyd_con: float = 0.5
+    hyd_con: float = 12.7  # mm/hr (0.5 in/hr); SWMM 5.2 ignores it
     dry_time: float = 7.0
 
     _columns: ClassVar[list[str]] = ["Subcatchment", "CurveNum", "HydCon", "DryTime"]
@@ -1176,7 +1179,7 @@ class RaingageDefaults:
     For TIMESERIES source, provide: timeseries (name of the time series)
 
     Example FILE usage:
-        raingages={"RG1": {"filename": "rainfall.dat", "station_id": "12345", "rain_units": "IN"}}
+        raingages={"RG1": {"filename": "rainfall.dat", "station_id": "12345", "rain_units": "MM"}}
 
     Example TIMESERIES usage:
         raingages={"RG1": {"source": "TIMESERIES", "timeseries": "TS1"}}
@@ -1189,7 +1192,7 @@ class RaingageDefaults:
     # FILE source fields
     filename: str = ""
     station_id: str = ""
-    rain_units: RainUnits = "IN"
+    rain_units: RainUnits = "MM"
     # TIMESERIES source field
     timeseries: str = ""
 
@@ -1503,14 +1506,14 @@ class AquiferDefaults:
     por: float = 0.5
     wp: float = 0.15
     fc: float = 0.30
-    ksat: float = 0.1
+    ksat: float = 2.54  # mm/hr (0.1 in/hr)
     kslope: float = 5.0
-    tslope: float = 15.0
+    tslope: float = 4.572  # m (15 ft); a length in the SWMM engine
     etu: float = 0.35
-    ets: float = 14.0
-    seep: float = 0.002
+    ets: float = 4.2672  # m (14 ft)
+    seep: float = 0.0508  # mm/hr (0.002 in/hr)
     ebot: float = 0.0
-    egw: float = 10.0
+    egw: float = 3.048  # m (10 ft)
     umc: float = 0.30
     etupat: str = ""
 
@@ -1662,29 +1665,32 @@ class CoordinateDefaults:
 
 
 _IN, _FT = 25.4, 0.3048
-# Defaults stated in SWMM's US units (in, in/hr, ft), with the factor that gives
-# the SI value. Aquifer tension slope is a length in the engine (ft or m).
-_US_TO_SI: dict[type, dict[str, float]] = {
-    SubareaDefaults: {"s_imperv": _IN, "s_perv": _IN},
-    InfiltrationHortonDefaults: {"max_rate": _IN, "min_rate": _IN, "max_infil": _IN},
-    InfiltrationGreenAmptDefaults: {"suction": _IN, "hyd_con": _IN},
-    InfiltrationCurveNumberDefaults: {"hyd_con": _IN},
-    AquiferDefaults: {"ksat": _IN, "seep": _IN, "tslope": _FT, "ets": _FT, "ebot": _FT, "egw": _FT},
-}
-# Defaults stated in SI units, with the factor that gives the US value. A weir
-# coefficient scales with the square root of length; the storage coefficient is
-# an area while its exponent is 0.
+# Factor from each SI default to its US value: mm and mm/hr to in and in/hr, m to
+# ft, m^2 to sq ft. A weir coefficient scales with the square root of length.
 _SI_TO_US: dict[type, dict[str, float]] = {
-    WeirDefaults: {"disch_coeff": 1 / _FT**0.5},
+    SubareaDefaults: {"s_imperv": 1 / _IN, "s_perv": 1 / _IN},
+    InfiltrationHortonDefaults: {"max_rate": 1 / _IN, "min_rate": 1 / _IN, "max_infil": 1 / _IN},
+    InfiltrationGreenAmptDefaults: {"suction": 1 / _IN, "hyd_con": 1 / _IN},
+    InfiltrationCurveNumberDefaults: {"hyd_con": 1 / _IN},
+    AquiferDefaults: {
+        "ksat": 1 / _IN,
+        "seep": 1 / _IN,
+        "tslope": 1 / _FT,
+        "ets": 1 / _FT,
+        "ebot": 1 / _FT,
+        "egw": 1 / _FT,
+    },
     StorageDefaults: {"max_depth": 1 / _FT, "coefficient": 1 / _FT**2},
     XSectionDefaults: {"geom1": 1 / _FT},
     ConduitDefaults: {"in_offset": 1 / _FT, "out_offset": 1 / _FT},
+    WeirDefaults: {"disch_coeff": 1 / _FT**0.5},
 }
 
 
 def defaults_in_flow_units[T: DataclassInstance](cls: type[T], flow_units: str) -> T:
-    """Return ``cls``'s defaults with every unit-bearing value in ``flow_units``' system."""
-    table = _SI_TO_US if flow_units in _US_FLOW_UNITS else _US_TO_SI
+    """Return ``cls``'s SI defaults, converted to US units for US flow units."""
     defaults = cls()
-    scale = table.get(cls, {})
+    if flow_units not in _US_FLOW_UNITS:
+        return defaults
+    scale = _SI_TO_US.get(cls, {})
     return replace(defaults, **{name: getattr(defaults, name) * k for name, k in scale.items()})

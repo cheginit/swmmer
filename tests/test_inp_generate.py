@@ -223,3 +223,52 @@ def test_storage_link_and_aquifer_defaults_follow_flow_units(
     assert float(xs[2]) == pytest.approx(geom1, rel=1e-5)
     assert (float(cond[5]), float(cond[6])) == pytest.approx(offsets, rel=1e-5)
     assert [float(aq[i]) for i in (4, 6, 8, 9, 11)] == pytest.approx(aquifer, rel=1e-5)
+    assert float(cond[8]) == 0  # MaxFlow 0 is SWMM's no limit in any flow units
+
+
+# Nonzero numeric defaults that carry no length, area, depth, or rate unit.
+_DIMENSIONLESS = {
+    "SWMMOptions": {
+        "min_slope",
+        "variable_step",
+        "max_trials",
+        "sys_flow_tol",
+        "lat_flow_tol",
+        "minimum_step",
+        "threads",
+    },
+    "AquiferDefaults": {"por", "wp", "fc", "kslope", "etu", "umc"},
+    "ConduitDefaults": {"roughness"},
+    "InfiltrationCurveNumberDefaults": {"curve_num", "dry_time"},
+    "InfiltrationGreenAmptDefaults": {"imd_max"},
+    "InfiltrationHortonDefaults": {"decay", "dry_time"},
+    "InflowDefaults": {"mfactor", "sfactor"},
+    "OrificeDefaults": {"disch_coeff"},
+    "OutletDefaults": {"qexpon"},
+    "RaingageDefaults": {"scf"},
+    "SubareaDefaults": {"n_imperv", "n_perv", "pct_zero"},
+    "XSectionDefaults": {"barrels"},
+}
+
+
+def test_every_dimensional_default_is_si_and_converted_for_us_models():
+    """A new nonzero default must be declared dimensionless or get an SI-to-US factor."""
+    import dataclasses
+    import inspect
+
+    import swmmer.defaults as d
+
+    unclassified = []
+    for name, cls in inspect.getmembers(d, inspect.isclass):
+        if not dataclasses.is_dataclass(cls) or cls.__module__ != d.__name__:
+            continue
+        for f in dataclasses.fields(cls):
+            value = f.default
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or value == 0:
+                continue
+            if f.name not in d._SI_TO_US.get(cls, {}) and f.name not in _DIMENSIONLESS.get(
+                name, ()
+            ):
+                unclassified.append(f"{name}.{f.name}")
+    assert unclassified == []
+    assert d.RaingageDefaults().rain_units == "MM"
