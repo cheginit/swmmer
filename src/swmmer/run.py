@@ -1,7 +1,7 @@
 """Run a SWMM model and read its binary results without pyswmm / swmm-toolkit.
 
-Runs an EPA SWMM ``.inp`` with the standalone ``runswmm`` engine (located on
-``PATH``) and reads the binary ``.out`` directly from the EPA SWMM output C
+Runs an EPA SWMM ``.inp`` with the ``runswmm`` engine bundled in the package
+(or one on ``PATH``) and reads the binary ``.out`` directly from the EPA SWMM output C
 library (``libswmm-output``) through :mod:`ctypes`.  No compiled Python bindings
 are involved, so it sidesteps the swmm-toolkit wheel / macOS code-signing
 problems entirely.
@@ -181,6 +181,12 @@ def _bundled_engine() -> Path | None:
     return None
 
 
+def _is_script(path: Path) -> bool:
+    """Return whether ``path`` starts with a ``#!`` shebang."""
+    with path.open("rb") as f:
+        return f.read(2) == b"#!"
+
+
 def find_engine() -> Path:
     """Locate the ``runswmm`` executable.
 
@@ -203,7 +209,9 @@ def find_engine() -> Path:
     if bundled is not None:
         return bundled
     exe = shutil.which("runswmm")
-    if exe is None:
+    # swmmer's own console-script launcher is a text script; running it would call
+    # find_engine again, forever.
+    if exe is None or _is_script(Path(exe)):
         msg = "runswmm not found in the swmmer package (swmmer/_engine/bin) or on PATH"
         raise FileNotFoundError(msg)
     return Path(exe)

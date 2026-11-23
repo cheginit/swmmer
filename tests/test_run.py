@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from swmmer import NodeAttr, SWMMResults, SystemAttr, run_swmm
+from swmmer import NodeAttr, SWMMResults, SystemAttr, find_engine, run, run_swmm
 
 _EXAMPLE1 = Path(__file__).parents[1] / "docs" / "examples" / "data" / "example1.inp"
 
@@ -62,3 +62,15 @@ def test_results_raise_after_close(good_inp):
     for call in calls:
         with pytest.raises(ValueError, match="closed"):
             call()
+
+
+def test_find_engine_ignores_script_launcher_on_path(tmp_path, monkeypatch):
+    launcher = tmp_path / "runswmm"
+    launcher.write_text("#!/usr/bin/env python\n")
+    launcher.chmod(0o755)
+    monkeypatch.setattr(run, "_bundled_engine", lambda: None)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(FileNotFoundError, match="runswmm not found"):
+        find_engine()
+    launcher.write_bytes(b"\xcf\xfa\xed\xfe binary")
+    assert find_engine() == launcher
