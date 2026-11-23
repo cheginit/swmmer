@@ -557,7 +557,7 @@ class StorageDefaults:
                 f"{_format_value(data['Ksat']):<{w[11]}} "
                 f"{_format_value(data['IMD'])}"
             )
-        if data["StorageCurve"] == "TABULAR":
+        if str(data["StorageCurve"]).upper() == "TABULAR":
             if not isinstance(data["Coefficient"], str):
                 msg = f"storage {name!r} is TABULAR: pass the curve name as coefficient"
                 raise ValueError(msg)
@@ -863,7 +863,7 @@ class OutletDefaults:
             f"{name:<{w[0]}} {inlet:<{w[1]}} {outlet:<{w[2]}} "
             f"{_format_value(data['OutflowHeight']):<{w[3]}} {data['OutletType']:<{w[4]}} "
         )
-        if str(data["OutletType"]).startswith("TABULAR"):
+        if str(data["OutletType"]).upper().startswith("TABULAR"):
             # TABULAR: Qcoeff holds the curve name and there is no exponent column.
             return f"{head}{data['Qcoeff']:<{w[5]}} {data['FlapGate']}"
         return (
@@ -1255,7 +1255,7 @@ class RaingageDefaults:
             f"{_format_value(data['SCF']):<{w[3]}} {data['Source']:<{w[4]}}"
         )
 
-        if data["Source"] == "FILE":
+        if str(data["Source"]).upper() == "FILE":
             filename = overrides.get("filename", overrides.get("Filename", self.filename))
             station_id = overrides.get("station_id", overrides.get("StationID", self.station_id))
             rain_units = overrides.get("rain_units", overrides.get("RainUnits", self.rain_units))

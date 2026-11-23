@@ -271,3 +271,34 @@ def test_pump_without_a_curve_is_an_ideal_pump_in_the_engine(tmp_path):
     run_model(gen, tmp_path)
     text = gen.generate(tmp_path / "model.inp").read_text()
     assert _section_row(text, "PUMPS", "P1")[1:4] == ["J1", "O1", "*"]
+
+
+def test_lowercase_keywords_pick_the_matching_row_layout(tmp_path):
+    hyeto = build_nrcs_hyetograph(100.0, dt_min=6)
+    dat = write_rain_dat(hyeto, tmp_path / "rain.dat")
+    gen = build_model(
+        raingages={"RG1": {**hyeto.raingage_props(dat), "source": "file"}},
+        conduits={},
+        xsections={},
+        curves={
+            "CRV": {"Type": "Rating", "X-Values": [0, 1, 2], "Y-Values": [0, 5, 10]},
+            "STO": {"Type": "Storage", "X-Values": [0, 3], "Y-Values": [10, 10]},
+        },
+        storage={
+            "ST1": {
+                "invert_elev": 9,
+                "max_depth": 3,
+                "storage_curve": "tabular",
+                "coefficient": "STO",
+            }
+        },
+        outlets={
+            "OL1": {
+                "inlet_node": "J1",
+                "outlet_node": "O1",
+                "outlet_type": "tabular/depth",
+                "qcoeff": "CRV",
+            }
+        },
+    )
+    run_model(gen, tmp_path)
