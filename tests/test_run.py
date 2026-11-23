@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from swmmer import run_swmm
+from swmmer import NodeAttr, SWMMResults, SystemAttr, run_swmm
 
 _EXAMPLE1 = Path(__file__).parents[1] / "docs" / "examples" / "data" / "example1.inp"
 
@@ -45,3 +45,20 @@ def test_run_swmm_ok_returns_existing_files(good_inp, progress_bar):
     rpt, out = run_swmm(good_inp, progress_bar=progress_bar)
     assert rpt.is_file()
     assert out.is_file()
+
+
+def test_results_raise_after_close(good_inp):
+    _, out = run_swmm(good_inp)
+    with SWMMResults(out) as res:
+        pass
+    calls = [
+        lambda: res.node_series("J1", NodeAttr.DEPTH),
+        lambda: res.system_series(SystemAttr.RUNOFF),
+        lambda: res.node_attribute(NodeAttr.DEPTH, 0),
+        lambda: res.node_names,
+        lambda: res.times,
+        lambda: res.version,
+    ]
+    for call in calls:
+        with pytest.raises(ValueError, match="closed"):
+            call()

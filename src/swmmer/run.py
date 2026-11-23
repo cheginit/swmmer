@@ -539,9 +539,16 @@ class SWMMResults:
             self._lib.SMO_close(self._handle)
             self._handle = None
 
+    def _require_open(self) -> None:
+        """Raise ``ValueError`` when the native handle was released by :meth:`close`."""
+        if getattr(self, "_handle", None) is None:
+            msg = f"SWMMResults for {self._path} is closed"
+            raise ValueError(msg)
+
     @property
     def version(self) -> int:
         """The SWMM engine version that wrote the output file."""
+        self._require_open()
         ver = ct.c_int()
         self._check(self._lib.SMO_getVersion(self._handle, ct.byref(ver)), "SMO_getVersion")
         return ver.value
@@ -555,6 +562,7 @@ class SWMMResults:
     def _date_nums(self) -> NDArray[np.float64]:
         """Return the per-period SWMM dates (days since epoch) read from the file (cached)."""
         if self._dates is None:
+            self._require_open()
             arr, length = ct.POINTER(ct.c_double)(), ct.c_int()
             self._check(
                 self._lib.SMO_getDateSeries(
@@ -580,6 +588,7 @@ class SWMMResults:
         self, fn: Callable[..., int], a: int, b: int, what: str
     ) -> NDArray[np.float32]:
         """Read a ``float*``/length result from a ``(handle, a, b, **out, *n)`` call."""
+        self._require_open()
         arr, length = ct.POINTER(ct.c_float)(), ct.c_int()
         self._check(fn(self._handle, a, b, ct.byref(arr), ct.byref(length)), what)
         return self._to_array(arr, length.value)
@@ -626,6 +635,7 @@ class SWMMResults:
 
     def _name_index(self, element_type: int, count: int) -> dict[str, int]:
         """Build (and cache) the ``{element name: index}`` map for an element type."""
+        self._require_open()
         if element_type not in self._names:
             mapping: dict[str, int] = {}
             for i in range(count):
@@ -661,6 +671,7 @@ class SWMMResults:
         self, fn: Callable[..., int], element_type: int, name: str, attr: int
     ) -> NDArray[np.float32]:
         """Read an element's attribute series by name via one of the ``*Series`` calls."""
+        self._require_open()
         index = self._name_index(
             element_type, getattr(self, ("n_subcatch", "n_node", "n_link")[element_type])
         )
@@ -767,6 +778,7 @@ class SWMMResults:
             Series of length ``n_periods``.
 
         """
+        self._require_open()
         arr, length = ct.POINTER(ct.c_float)(), ct.c_int()
         self._check(
             self._lib.SMO_getSystemSeries(
