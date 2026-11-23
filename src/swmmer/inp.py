@@ -331,10 +331,23 @@ class SWMMInputGenerator:
         all_links = dict.fromkeys([*self.conduits, *self.weirs, *self.orifices])
         if not all_links and not self.xsections:
             return
-        defaults = defaults_in_flow_units(XSectionDefaults, self._get_options().flow_units)
+        flow_units = self._get_options().flow_units
+        defaults = defaults_in_flow_units(XSectionDefaults, flow_units)
+        weir_defaults = defaults_in_flow_units(WeirDefaults, flow_units)
         _write_section_header(f, "XSECTIONS", defaults.columns())
         for link in all_links:
-            props = self.xsections.get(link, {})
+            props = self.xsections.get(link)
+            if props is None:
+                # A weir needs an open shape; the circular default is rejected by SWMM.
+                props = (
+                    {
+                        "shape": "RECT_OPEN",
+                        "geom1": weir_defaults.xsection_height,
+                        "geom2": weir_defaults.xsection_width,
+                    }
+                    if link in self.weirs
+                    else {}
+                )
             f.write(defaults.to_inp_row(link, **props) + "\n")
 
     def _write_losses(self, f: TextIOWrapper) -> None:

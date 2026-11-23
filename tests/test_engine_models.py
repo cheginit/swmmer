@@ -164,3 +164,29 @@ def test_elevation_offsets_keep_caller_values(tmp_path):
     )
     text = gen.generate(tmp_path / "model.inp").read_text()
     assert _conduit_row(text)[5:7] == ["1", "*"]
+
+
+def test_weir_without_xsection_runs_in_the_engine(tmp_path):
+    gen = _rain_free(
+        conduits={},
+        xsections={},
+        weirs={"W1": {"inlet_node": "J1", "outlet_node": "O1"}},
+    )
+    run_model(gen, tmp_path)
+
+
+def test_default_weir_xsection_is_converted_for_us_models(tmp_path):
+    def xsection_row(units):
+        gen = _rain_free(
+            options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000", flow_units=units),
+            conduits={},
+            xsections={},
+            weirs={"W1": {"inlet_node": "J1", "outlet_node": "O1"}},
+        )
+        block = gen.generate(tmp_path / f"{units}.inp").read_text().split("[XSECTIONS]")[1]
+        return next(ln.split() for ln in block.splitlines() if ln.startswith("W1"))
+
+    assert xsection_row("LPS")[1:4] == ["RECT_OPEN", "1", "1"]
+    assert [float(v) for v in xsection_row("CFS")[2:4]] == pytest.approx(
+        [3.28084, 3.28084], rel=1e-4
+    )

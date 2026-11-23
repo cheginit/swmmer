@@ -752,6 +752,9 @@ class WeirDefaults:
     # (Rossman 2017) identifies Surcharge = YES as the standard fix for
     # parallel orifice+weir structures sharing the same node pair.
     surcharge: YesNo = "YES"
+    # RECT_OPEN opening written for a weir that has no explicit cross-section.
+    xsection_height: float = 1.0  # m
+    xsection_width: float = 1.0  # m
 
     _columns: ClassVar[list[str]] = [
         "Name",
@@ -1689,7 +1692,11 @@ _SI_TO_US: dict[type, dict[str, float]] = {
     StorageDefaults: {"max_depth": 1 / _FT, "coefficient": 1 / _FT**2},
     XSectionDefaults: {"geom1": 1 / _FT},
     ConduitDefaults: {"in_offset": 1 / _FT, "out_offset": 1 / _FT},
-    WeirDefaults: {"disch_coeff": 1 / _FT**0.5},
+    WeirDefaults: {
+        "disch_coeff": 1 / _FT**0.5,
+        "xsection_height": 1 / _FT,
+        "xsection_width": 1 / _FT,
+    },
 }
 
 
