@@ -269,6 +269,17 @@ class SWMMInputGenerator:
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.storage.items()
         )
 
+    def _unset_offsets(self, props: dict[str, Any], *fields: str) -> dict[str, str]:
+        """Return ``*`` for each unset offset field in ELEVATION mode.
+
+        An offset default is a height above the invert; read as an elevation it
+        would be wrong.
+        """
+        if self._get_options().link_offsets != "ELEVATION":
+            return {}
+        given = {k.lower().replace("_", "") for k in props}
+        return {k: "*" for k in fields if k.replace("_", "") not in given}
+
     def _write_conduits(self, f: TextIOWrapper) -> None:
         """Write CONDUITS section."""
         if not self.conduits:
@@ -276,14 +287,13 @@ class SWMMInputGenerator:
         options = self._get_options()
         defaults = defaults_in_flow_units(ConduitDefaults, options.flow_units)
         _write_section_header(f, "CONDUITS", defaults.columns())
-        # An offset default is a height above the invert; as an ELEVATION it would be wrong.
-        unset = {"in_offset": "*", "out_offset": "*"} if options.link_offsets == "ELEVATION" else {}
-        for name, props in self.conduits.items():
-            given = {k.lower() for k in props}
-            fill = {
-                k: v for k, v in unset.items() if k not in given and k.replace("_", "") not in given
-            }
-            f.write(defaults.to_inp_row(name, **fill, **props) + "\n")
+        f.writelines(
+            defaults.to_inp_row(
+                name, **self._unset_offsets(props, "in_offset", "out_offset"), **props
+            )
+            + "\n"
+            for name, props in self.conduits.items()
+        )
 
     def _write_pumps(self, f: TextIOWrapper) -> None:
         """Write PUMPS section."""
@@ -302,7 +312,8 @@ class SWMMInputGenerator:
         defaults = OrificeDefaults()
         _write_section_header(f, "ORIFICES", defaults.columns())
         f.writelines(
-            defaults.to_inp_row(name, **props) + "\n" for name, props in self.orifices.items()
+            defaults.to_inp_row(name, **self._unset_offsets(props, "crest_height"), **props) + "\n"
+            for name, props in self.orifices.items()
         )
 
     def _write_weirs(self, f: TextIOWrapper) -> None:
@@ -312,7 +323,8 @@ class SWMMInputGenerator:
         defaults = defaults_in_flow_units(WeirDefaults, self._get_options().flow_units)
         _write_section_header(f, "WEIRS", defaults.columns())
         f.writelines(
-            defaults.to_inp_row(name, **props) + "\n" for name, props in self.weirs.items()
+            defaults.to_inp_row(name, **self._unset_offsets(props, "crest_height"), **props) + "\n"
+            for name, props in self.weirs.items()
         )
 
     def _write_outlets(self, f: TextIOWrapper) -> None:
@@ -322,7 +334,9 @@ class SWMMInputGenerator:
         defaults = OutletDefaults()
         _write_section_header(f, "OUTLETS", defaults.columns())
         f.writelines(
-            defaults.to_inp_row(name, **props) + "\n" for name, props in self.outlets.items()
+            defaults.to_inp_row(name, **self._unset_offsets(props, "outflow_height"), **props)
+            + "\n"
+            for name, props in self.outlets.items()
         )
 
     def _write_xsections(self, f: TextIOWrapper) -> None:

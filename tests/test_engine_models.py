@@ -202,3 +202,48 @@ def test_patterns_tags_dwf_and_map_sections_run_in_the_engine(tmp_path):
         polygons={"S1": [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]},
     )
     run_model(gen, tmp_path)
+
+
+def _section_row(text, section, name):
+    block = text.split(f"[{section}]")[1].split("\n[", maxsplit=1)[0]
+    return next(ln.split() for ln in block.splitlines() if ln.startswith(name))
+
+
+@pytest.mark.parametrize(
+    ("section", "link", "column", "props"),
+    [
+        ("ORIFICES", "orifices", 4, {}),
+        ("WEIRS", "weirs", 4, {}),
+        ("OUTLETS", "outlets", 3, {"qcoeff": 1.0}),
+    ],
+)
+def test_regulator_offsets_default_to_the_node_invert_in_elevation_mode(
+    tmp_path, section, link, column, props
+):
+    gen = _rain_free(
+        options=SWMMOptions(
+            start_date="01/01/2000", end_date="01/01/2000", link_offsets="ELEVATION"
+        ),
+        junctions={"J1": {"invert_elev": -5, "max_depth": 3}},
+        outfalls={"O1": {"invert_elev": -5.5}},
+        conduits={},
+        xsections={},
+        **{link: {"R1": {"inlet_node": "J1", "outlet_node": "O1", **props}}},
+    )
+    rpt = run_model(gen, tmp_path)
+    assert not re.search(r"WARNING 0[345]", rpt)
+    text = gen.generate(tmp_path / "model.inp").read_text()
+    assert _section_row(text, section, "R1")[column] == "*"
+    given = {"orifices": "crest_height", "weirs": "crest_height", "outlets": "outflow_height"}
+    gen = _rain_free(
+        options=SWMMOptions(
+            start_date="01/01/2000", end_date="01/01/2000", link_offsets="ELEVATION"
+        ),
+        junctions={"J1": {"invert_elev": -5, "max_depth": 3}},
+        outfalls={"O1": {"invert_elev": -5.5}},
+        conduits={},
+        xsections={},
+        **{link: {"R1": {"inlet_node": "J1", "outlet_node": "O1", given[link]: 2.0, **props}}},
+    )
+    text = gen.generate(tmp_path / "given.inp").read_text()
+    assert _section_row(text, section, "R1")[column] == "2"
