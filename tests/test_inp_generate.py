@@ -104,3 +104,21 @@ def test_generate_only_populates_nonempty_sections(tmp_path: Path):
     assert "[JUNCTIONS]" not in text
     assert "[CONDUITS]" not in text
     assert "[OPTIONS]" in text
+
+
+def test_xsections_follow_link_insertion_order(tmp_path: Path):
+    """XSECTIONS rows list conduits, weirs, then orifices in insertion order under any hash seed."""
+    conduits = {f"C{i}": {} for i in range(50, 0, -1)}
+    weirs = {"W2": {}, "W1": {}}
+    orifices = {"OR2": {}, "OR1": {}}
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"),
+        conduits=conduits,
+        weirs=weirs,
+        orifices=orifices,
+    )
+    block = gen.generate(tmp_path / "order.inp").read_text().split("[XSECTIONS]")[1].split("\n[")[0]
+    rows = [
+        line.split()[0] for line in block.splitlines() if line.strip() and not line.startswith(";")
+    ]
+    assert rows == [*conduits, *weirs, *orifices]

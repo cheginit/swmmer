@@ -307,7 +307,8 @@ class SWMMInputGenerator:
 
     def _write_xsections(self, f: TextIOWrapper) -> None:
         """Write XSECTIONS section."""
-        all_links = set(self.conduits.keys()) | set(self.weirs.keys()) | set(self.orifices.keys())
+        # Insertion order, so the same model always writes the same file.
+        all_links = dict.fromkeys([*self.conduits, *self.weirs, *self.orifices])
         if not all_links and not self.xsections:
             return
         defaults = XSectionDefaults()
