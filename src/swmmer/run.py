@@ -129,6 +129,7 @@ class SystemAttr(IntEnum):
 _SUBCATCH, _NODE, _LINK = 0, 1, 2
 # SMO_time
 _REPORT_STEP, _NUM_PERIODS = 0, 1
+_SMO_FATAL = 400  # SMO_open frees the handle itself above this code
 
 _FLOW_UNITS = ("CFS", "GPM", "MGD", "CMS", "LPS", "MLD")  # SMO_flowUnits order
 
@@ -532,7 +533,10 @@ class SWMMResults:
         self._bind()
         self._handle = ct.c_void_p()
         self._check(self._lib.SMO_init(ct.byref(self._handle)), "SMO_init")
-        self._check(self._lib.SMO_open(self._handle, str(self._path).encode()), "SMO_open")
+        rc = self._lib.SMO_open(self._handle, str(self._path).encode())
+        if rc > _SMO_FATAL:
+            self._handle = None  # SMO_open already freed it
+        self._check(rc, "SMO_open")
         sizes = self._int_array(self._lib.SMO_getProjectSize)
         self.n_subcatch, self.n_node, self.n_link = sizes[0], sizes[1], sizes[2]
         self._n_pollutants = sizes[4] if len(sizes) > 4 else 0
@@ -561,9 +565,10 @@ class SWMMResults:
 
     def close(self) -> None:
         """Close the native output-file handle (idempotent)."""
-        if getattr(self, "_handle", None) is not None:
-            self._lib.SMO_close(self._handle)
-            self._handle = None
+        handle = getattr(self, "_handle", None)
+        self._handle = None
+        if handle is not None and handle.value:
+            self._lib.SMO_close(handle)
 
     def _require_open(self) -> None:
         """Raise ``ValueError`` when the native handle was released by :meth:`close`."""

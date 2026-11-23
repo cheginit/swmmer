@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -81,3 +83,18 @@ def test_to_xarray_system_and_subcatchment(res: SWMMResults):
     assert ds_sys.sizes
     ds_sub = res.to_xarray("subcatchment")
     assert ds_sub.sizes
+
+
+def test_failed_open_does_not_double_free():
+    inp = Path(__file__).parent.parent / "docs" / "examples" / "data" / "example1.inp"
+    code = (
+        "import sys\n"
+        "from swmmer import SWMMResults\n"
+        "try:\n"
+        f"    SWMMResults({str(inp)!r})\n"
+        "except RuntimeError:\n"
+        "    sys.exit(0)\n"
+        "sys.exit(3)\n"
+    )
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert r.returncode == 0, r.stderr
