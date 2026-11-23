@@ -127,7 +127,6 @@ class SWMMOptions:
     # MIN_SLOPE enforces a minimum conduit slope; SWMM overrides computed
     # slopes below this threshold.  A non-zero value stabilizes flat-terrain
     # routing by preventing numerical issues with near-horizontal pipes.
-    # Matches the value used by the site's calibrated reference model.
     min_slope: float = 0.001
     allow_ponding: bool = False
     skip_steady_state: bool = False
@@ -293,7 +292,7 @@ class SWMMOptions:
                 msg = (
                     f"Rain data spans [{rain_lo}, {rain_hi}] but the simulation window is "
                     f"[{win_start}, {win_end}] -- they do not overlap, so the run would see zero "
-                    f"rainfall. Align inp_options start/end dates with the rain .dat, or drop the "
+                    f"rainfall. Align the start/end dates with the rain .dat, or drop the "
                     f"date overrides to derive the window from the rain."
                 )
                 raise ValueError(msg)

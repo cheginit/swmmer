@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import gc
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -135,3 +136,17 @@ def test_unclosed_results_release_their_handle(good_inp, monkeypatch):
     del res
     gc.collect()
     assert len(closed) == 1
+
+
+def test_time_axis_starts_one_report_step_after_start_date(tmp_path):
+    inp = tmp_path / "late_report.inp"
+    inp.write_text(
+        _EXAMPLE1.read_text().replace(
+            "REPORT_START_TIME    00:00:00", "REPORT_START_TIME    06:00:00"
+        )
+    )
+    _, out = run_swmm(inp)
+    with SWMMResults(out) as res:
+        assert res.times[0] - res.start_date == timedelta(seconds=res.report_step)
+        assert res.times_hours[0] == pytest.approx(res.report_step / 3600, abs=1e-3)
+        assert res.start_date != datetime(1998, 1, 1)

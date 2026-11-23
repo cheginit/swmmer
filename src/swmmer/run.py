@@ -435,7 +435,8 @@ class SWMMResults:
     n_periods : int
         Number of reporting periods.
     start_date : datetime
-        Simulation start time.
+        Origin of the output time axis: one ``report_step`` before the first
+        reporting period.
 
     Examples
     --------
@@ -549,7 +550,7 @@ class SWMMResults:
         self.n_periods = nper.value
         date = ct.c_double()
         self._check(self._lib.SMO_getStartDate(self._handle, ct.byref(date)), "SMO_getStartDate")
-        self._start_date_num = date.value  # SWMM date (days since epoch) of the run start
+        self._start_date_num = date.value  # SWMM date (days since epoch) of the time-axis origin
         self.start_date = _swmm_date_to_datetime(date.value)
         self._names: dict[int, dict[str, int]] = {}
         self._dates: NDArray[np.float64] | None = None
@@ -641,7 +642,7 @@ class SWMMResults:
     # -- time axis (cached; one native date read shared by all three) ----
     @cached_property
     def times_hours(self) -> NDArray[np.float64]:
-        """Reporting times as hours from the simulation start (length ``n_periods``).
+        """Reporting times as hours from :attr:`start_date` (length ``n_periods``).
 
         Read from the file's stored per-period dates (``SMO_getDateSeries``), so it
         reflects the actual reporting grid: SWMM interpolates its variable routing
