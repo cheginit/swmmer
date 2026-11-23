@@ -657,7 +657,8 @@ class PumpDefaults:
         inlet = overrides.get("InletNode", overrides.get("inlet_node", ""))
         outlet = overrides.get("OutletNode", overrides.get("outlet_node", ""))
         # An empty curve collapses the columns; * is SWMM's ideal pump.
-        curve = overrides.get("PumpCurve", overrides.get("pump_curve", "")) or "*"
+        curve = overrides.get("PumpCurve", overrides.get("pump_curve"))
+        curve = "*" if curve is None or curve == "" else curve
         data = {
             "InitStatus": overrides.get(
                 "InitStatus", overrides.get("init_status", self.init_status)

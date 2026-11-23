@@ -349,3 +349,13 @@ def test_inp_is_written_as_utf8_under_a_c_locale(tmp_path: Path):
     env = {**os.environ, "LC_ALL": "C", "LANG": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"}
     subprocess.run([sys.executable, "-c", code], env=env, check=True)
     assert "Se\u00f1or model" in out.read_bytes().decode("utf-8")
+
+
+@pytest.mark.parametrize("key", ["pump_curve", "PumpCurve"])
+def test_pump_curve_id_zero_is_kept(key):
+    """A curve named 0 is a real curve; only a missing or empty one becomes SWMM's ideal pump."""
+    from swmmer.defaults import PumpDefaults
+
+    row = PumpDefaults().to_inp_row("P1", inlet_node="J1", outlet_node="O1", **{key: 0})
+    assert row.split()[3] == "0"
+    assert PumpDefaults().to_inp_row("P1", inlet_node="J1", outlet_node="O1").split()[3] == "*"
