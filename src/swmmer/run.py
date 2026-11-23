@@ -141,6 +141,14 @@ _ELEMENT_INFO: dict[str, tuple[type[IntEnum], str, str]] = {
 }
 
 
+_ATTR_ENUMS: dict[str, type[IntEnum]] = {
+    "subcatchment": SubcatchAttr,
+    "node": NodeAttr,
+    "link": LinkAttr,
+    "system": SystemAttr,
+}
+
+
 def _require(module: str) -> Any:
     """Import an optional dependency, with an install hint if it is missing."""
     try:
@@ -526,6 +534,7 @@ class SWMMResults:
         self._check(self._lib.SMO_open(self._handle, str(self._path).encode()), "SMO_open")
         sizes = self._int_array(self._lib.SMO_getProjectSize)
         self.n_subcatch, self.n_node, self.n_link = sizes[0], sizes[1], sizes[2]
+        self._n_pollutants = sizes[4] if len(sizes) > 4 else 0
         units = self._int_array(self._lib.SMO_getUnits)
         self.flow_units = _FLOW_UNITS[units[1]] if len(units) > 1 else "?"
         step = ct.c_int()
@@ -564,6 +573,23 @@ class SWMMResults:
         ver = ct.c_int()
         self._check(self._lib.SMO_getVersion(self._handle, ct.byref(ver)), "SMO_getVersion")
         return ver.value
+
+    def _check_attr(self, kind: str, attr: int) -> int:
+        """Return ``attr`` as an int after checking it is valid for ``kind``.
+
+        Valid values are the built-in attributes of the family plus, for
+        subcatchments, nodes and links, one per pollutant.  An enum member of a
+        different family raises ``TypeError``.
+        """
+        enum = _ATTR_ENUMS[kind]
+        if isinstance(attr, IntEnum) and not isinstance(attr, enum):
+            msg = f"{attr!r} is not a {kind} attribute ({enum.__name__})"
+            raise TypeError(msg)
+        extra = 0 if kind == "system" else self._n_pollutants
+        if not 0 <= int(attr) < len(enum) + extra:
+            msg = f"{kind} attribute {int(attr)} out of range [0, {len(enum) + extra - 1}]"
+            raise ValueError(msg)
+        return int(attr)
 
     def _check_period(self, period: int) -> None:
         """Raise ``IndexError`` if ``period`` is not a valid reporting-period index."""
@@ -687,6 +713,7 @@ class SWMMResults:
     ) -> NDArray[np.float32]:
         """Read an element's attribute series by name via one of the ``*Series`` calls."""
         self._require_open()
+        attr = self._check_attr(("subcatchment", "node", "link")[element_type], attr)
         index = self._name_index(
             element_type, getattr(self, ("n_subcatch", "n_node", "n_link")[element_type])
         )
@@ -797,7 +824,12 @@ class SWMMResults:
         arr, length = ct.POINTER(ct.c_float)(), ct.c_int()
         self._check(
             self._lib.SMO_getSystemSeries(
-                self._handle, int(attr), 0, self.n_periods - 1, ct.byref(arr), ct.byref(length)
+                self._handle,
+                self._check_attr("system", attr),
+                0,
+                self.n_periods - 1,
+                ct.byref(arr),
+                ct.byref(length),
             ),
             "SMO_getSystemSeries",
         )
@@ -824,7 +856,10 @@ class SWMMResults:
         """
         self._check_period(period)
         return self._value_array(
-            self._lib.SMO_getSubcatchAttribute, period, int(attr), "SMO_getSubcatchAttribute"
+            self._lib.SMO_getSubcatchAttribute,
+            period,
+            self._check_attr("subcatchment", attr),
+            "SMO_getSubcatchAttribute",
         )
 
     def node_attribute(self, attr: NodeAttr, period: int) -> NDArray[np.float32]:
@@ -845,7 +880,10 @@ class SWMMResults:
         """
         self._check_period(period)
         return self._value_array(
-            self._lib.SMO_getNodeAttribute, period, int(attr), "SMO_getNodeAttribute"
+            self._lib.SMO_getNodeAttribute,
+            period,
+            self._check_attr("node", attr),
+            "SMO_getNodeAttribute",
         )
 
     def link_attribute(self, attr: LinkAttr, period: int) -> NDArray[np.float32]:
@@ -866,7 +904,10 @@ class SWMMResults:
         """
         self._check_period(period)
         return self._value_array(
-            self._lib.SMO_getLinkAttribute, period, int(attr), "SMO_getLinkAttribute"
+            self._lib.SMO_getLinkAttribute,
+            period,
+            self._check_attr("link", attr),
+            "SMO_getLinkAttribute",
         )
 
     # -- results: all attributes for one element at one period ----------
@@ -1084,7 +1125,7 @@ class SWMMResults:
         if element_type == "system":
             series = self.system_series(cast("SystemAttr", attr))
             return pd.DataFrame({attr.name: series}, index=self.times64)
-        names, panel = self._panel(element_type, int(attr))
+        names, panel = self._panel(element_type, self._check_attr(element_type, attr))
         return pd.DataFrame(panel, index=self.times64, columns=names)
 
     def to_xarray(
@@ -1126,7 +1167,7 @@ class SWMMResults:
         names: list[str] = []
         data_vars = {}
         for a in chosen:
-            names, panel = self._panel(element_type, int(a))
+            names, panel = self._panel(element_type, self._check_attr(element_type, a))
             data_vars[a.name] = (["time", element_type], panel)
         return xr.Dataset(data_vars, coords={"time": self.times64, element_type: names})
 

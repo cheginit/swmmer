@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from swmmer import NodeAttr, SWMMResults, SystemAttr, find_engine, run, run_swmm
+from swmmer import LinkAttr, NodeAttr, SWMMResults, SystemAttr, find_engine, run, run_swmm
 
 _EXAMPLE1 = Path(__file__).parents[1] / "docs" / "examples" / "data" / "example1.inp"
 
@@ -98,3 +98,18 @@ def test_results_without_periods_have_empty_time_axis(good_inp):
     with SWMMResults(out) as res:
         res.n_periods = 0
         assert res.times == []
+
+
+def test_results_reject_invalid_attributes(good_inp):
+    _, out = run_swmm(good_inp)
+    with SWMMResults(out) as res:
+        with pytest.raises(ValueError, match="out of range"):
+            res.node_series(res.node_names[0], 99)
+        with pytest.raises(ValueError, match="out of range"):
+            res.system_series(99)
+        with pytest.raises(TypeError, match="not a node attribute"):
+            res.node_attribute(LinkAttr.CAPACITY, 0)
+        with pytest.raises(TypeError, match="not a node attribute"):
+            res.to_pandas(LinkAttr.CAPACITY, "node")
+        # Pollutant concentrations follow the built-in attributes.
+        assert res.node_series(res.node_names[0], len(NodeAttr)).shape == (res.n_periods,)
