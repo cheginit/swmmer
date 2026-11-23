@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import gc
 from pathlib import Path
 
 import pytest
@@ -113,3 +114,24 @@ def test_results_reject_invalid_attributes(good_inp):
             res.to_pandas(LinkAttr.CAPACITY, "node")
         # Pollutant concentrations follow the built-in attributes.
         assert res.node_series(res.node_names[0], len(NodeAttr)).shape == (res.n_periods,)
+
+
+def test_unclosed_results_release_their_handle(good_inp, monkeypatch):
+    _, out = run_swmm(good_inp)
+    real = ctypes.CDLL
+    closed = []
+
+    class CountingClose:
+        def __init__(self, path):
+            self._lib = real(path)
+
+        def __getattr__(self, name):
+            if name == "SMO_close":
+                return lambda *a: closed.append(a)
+            return getattr(self._lib, name)
+
+    monkeypatch.setattr(ctypes, "CDLL", CountingClose)
+    res = SWMMResults(out)
+    del res
+    gc.collect()
+    assert len(closed) == 1

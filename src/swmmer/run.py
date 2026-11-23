@@ -554,6 +554,10 @@ class SWMMResults:
         self._names: dict[int, dict[str, int]] = {}
         self._dates: NDArray[np.float64] | None = None
 
+    def __del__(self) -> None:
+        """Release the native handle of a reader that was never closed."""
+        self.close()
+
     def close(self) -> None:
         """Close the native output-file handle (idempotent)."""
         if getattr(self, "_handle", None) is not None:
