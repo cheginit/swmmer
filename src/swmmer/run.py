@@ -29,10 +29,8 @@ series it needs for a specific node or link::
 from __future__ import annotations
 
 __lazy_modules__ = [
-    "collections",
     "collections.abc",
     "ctypes",
-    "functools",
     "importlib",
     "numpy",
     "pathlib",
@@ -272,28 +270,43 @@ def _run_with_progress(cmd: list[str], inp: Path) -> None:
     _require("tqdm")  # explicit missing-dependency error (with install hint) before the run
     from tqdm.auto import tqdm  # tqdm.auto picks the notebook vs terminal widget
 
-    proc = subprocess.Popen(  # noqa: S603 - engine path is resolved, args are file paths
+    with subprocess.Popen(  # noqa: S603 - engine path is resolved, args are file paths
         cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
-    )
-    # PIPE guarantees a stream; cast narrows Popen.stdout (IO | None) for the type checker.
-    stdout = cast("IO[str]", proc.stdout)
-    tail = ""  # rolling stdout tail, kept for the error message on failure
-    with tqdm(total=100, bar_format="{percentage:3.0f}%|{bar}|") as bar:
-        buf = ""
-        # read(1) so we can split on \r (the progress line is a single
-        # \n-line refreshed via \r); the engine's output is tiny, so per-char is fine.
-        for ch in iter(lambda: stdout.read(1), ""):
-            if ch in "\r\n":
-                match = re.search(r"([\d.]+)%", buf)
-                if match:
-                    bar.n = float(match.group(1))
-                    bar.refresh()
-                tail = (tail + buf + "\n")[-2000:]
-                buf = ""
-            else:
-                buf += ch
-    if proc.wait() != 0:
+    ) as proc:
+        # PIPE guarantees a stream; cast narrows Popen.stdout (IO | None) for the type checker.
+        stdout = cast("IO[str]", proc.stdout)
+        tail = ""  # rolling stdout tail, kept for the error message on failure
+        with tqdm(total=100, bar_format="{percentage:3.0f}%|{bar}|") as bar:
+            buf = ""
+            # read(1) so we can split on \r (the progress line is a single
+            # \n-line refreshed via \r); the engine's output is tiny, so per-char is fine.
+            for ch in iter(lambda: stdout.read(1), ""):
+                if ch in "\r\n":
+                    match = re.search(r"([\d.]+)%", buf)
+                    if match:
+                        bar.n = float(match.group(1))
+                        bar.refresh()
+                    tail = (tail + buf + "\n")[-2000:]
+                    buf = ""
+                else:
+                    buf += ch
+    if proc.returncode != 0:
         msg = f"runswmm failed (rc={proc.returncode}) on {inp}\n{tail}"
+        raise RuntimeError(msg)
+
+
+def _raise_on_model_errors(inp: Path, rpt: Path, out: Path) -> None:
+    """Raise when SWMM rejected the model (the engine still exits 0 in that case)."""
+    import re
+
+    errors = (
+        re.findall(r"^\s*ERROR \d+.*$", rpt.read_text(errors="replace"), re.MULTILINE)
+        if rpt.is_file()
+        else []
+    )
+    if errors or not out.is_file():
+        detail = "\n".join(line.strip() for line in errors) or "no output file was written"
+        msg = f"SWMM rejected {inp}\n{detail}"
         raise RuntimeError(msg)
 
 
@@ -338,7 +351,9 @@ def run_swmm(
     IsADirectoryError
         If ``inp`` is a directory.
     RuntimeError
-        If the engine exits with a non-zero return code.
+        If the engine exits with a non-zero return code, or SWMM reports
+        ``ERROR`` lines for the model (the engine exits 0 then).  Any ``rpt`` and
+        ``out`` left by an earlier run are deleted first.
 
     """
     inp = resolve_input_file(inp, what="SWMM input file")
@@ -346,19 +361,24 @@ def run_swmm(
     out = prepare_output_file(out or inp.with_suffix(".out"), what="SWMM output file")
     engine = resolve_input_file(engine, what="runswmm engine") if engine else find_engine()
     cmd = [str(engine), str(inp), str(rpt), str(out)]
+    # A stale pair from an earlier run must not pass for this run's results.
+    rpt.unlink(missing_ok=True)
+    out.unlink(missing_ok=True)
     if progress_bar:
         _run_with_progress(cmd, inp)
-        return rpt, out
-    proc = subprocess.run(  # noqa: S603 - engine path is resolved, args are file paths
-        cmd,
-        check=False,
-        capture_output=quiet,
-        text=True,
-    )
-    if proc.returncode != 0:
-        tail = (proc.stdout or "")[-2000:] if quiet else ""
-        msg = f"runswmm failed (rc={proc.returncode}) on {inp}\n{tail}"
-        raise RuntimeError(msg)
+    else:
+        proc = subprocess.run(  # noqa: S603 - engine path is resolved, args are file paths
+            cmd,
+            check=False,
+            stdout=subprocess.PIPE if quiet else None,
+            stderr=subprocess.STDOUT if quiet else None,
+            text=True,
+        )
+        if proc.returncode != 0:
+            tail = (proc.stdout or "")[-2000:]
+            msg = f"runswmm failed (rc={proc.returncode}) on {inp}\n{tail}"
+            raise RuntimeError(msg)
+    _raise_on_model_errors(inp, rpt, out)
     return rpt, out
 
 

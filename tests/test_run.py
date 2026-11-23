@@ -1,0 +1,47 @@
+"""``run_swmm`` / ``SWMMResults`` behavior on bad models and closed readers."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from swmmer import run_swmm
+
+_EXAMPLE1 = Path(__file__).parents[1] / "docs" / "examples" / "data" / "example1.inp"
+
+
+@pytest.fixture
+def good_inp(tmp_path):
+    inp = tmp_path / "good.inp"
+    inp.write_text(_EXAMPLE1.read_text())
+    return inp
+
+
+@pytest.fixture
+def bad_inp(tmp_path):
+    inp = tmp_path / "bad.inp"
+    inp.write_text(_EXAMPLE1.read_text().replace("CIRCULAR", "BOGUS", 1))
+    return inp
+
+
+def test_run_swmm_raises_on_model_error(bad_inp):
+    with pytest.raises(RuntimeError, match="ERROR 205"):
+        run_swmm(bad_inp)
+
+
+def test_run_swmm_drops_stale_output(good_inp, bad_inp):
+    _rpt, out = run_swmm(good_inp, out=bad_inp.with_suffix(".out"), rpt=bad_inp.with_suffix(".rpt"))
+    assert out.is_file()
+    with pytest.raises(RuntimeError, match="ERROR 205"):
+        run_swmm(bad_inp)
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("progress_bar", [False, True])
+def test_run_swmm_ok_returns_existing_files(good_inp, progress_bar):
+    if progress_bar:
+        pytest.importorskip("tqdm")
+    rpt, out = run_swmm(good_inp, progress_bar=progress_bar)
+    assert rpt.is_file()
+    assert out.is_file()
