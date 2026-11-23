@@ -307,3 +307,19 @@ def test_from_rain_data_takes_a_time_only_with_its_date_from_the_rain():
     given = SWMMOptions.from_rain_data(rain, start_date="01/01/2000", end_date="01/01/2000")
     # The caller's dates keep the validated day window (00:00:00 to 23:59:00).
     assert (given.start_time, given.end_time) == ("00:00:00", "23:59:00")
+
+
+def test_storage_surdepth_key_is_accepted():
+    import swmmer.defaults as d
+
+    row = d.StorageDefaults().to_inp_row("ST1", SurDepth=2.5)
+    assert row.split()[8] == "2.5"
+
+
+def test_tabular_storage_needs_a_curve_name():
+    import swmmer.defaults as d
+
+    with pytest.raises(ValueError, match="curve name"):
+        d.StorageDefaults().to_inp_row("ST1", storage_curve="TABULAR")
+    row = d.StorageDefaults().to_inp_row("ST1", storage_curve="TABULAR", coefficient="CRV")
+    assert row.split()[4:6] == ["TABULAR", "CRV"]

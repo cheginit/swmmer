@@ -471,7 +471,7 @@ class StorageDefaults:
     before being lost to the flooding-loss term).  The optional trailing
     Green-Ampt columns (``psi``, ``ksat``, ``imd``) describe exfiltration
     through the storage bottom, used when a storage unit drains by percolation
-    rather than gravity outflow.  When any of these are non-zero, the row is
+    rather than gravity outflow.  When ``ksat`` is positive, the row is
     extended with their values.
     """
 
@@ -517,9 +517,8 @@ class StorageDefaults:
         - FUNCTIONAL: Name Elev MaxD InitD FUNCTIONAL Coeff Exp Const SurDepth Fevap (Psi Ksat IMD)
         - TABULAR:    Name Elev MaxD InitD TABULAR CurveName SurDepth Fevap (Psi Ksat IMD)
 
-        The Green-Ampt tail (Psi/Ksat/IMD) is omitted when all three are
-        zero, so junctions that don't use exfiltration produce the same
-        rows as before.
+        The Green-Ampt tail (Psi/Ksat/IMD) is written only when ``ksat`` is
+        positive.  A TABULAR unit takes its curve name from ``coefficient``.
         """
         data = {
             "InvertElev": overrides.get(
@@ -536,7 +535,8 @@ class StorageDefaults:
             "Exponent": overrides.get("Exponent", overrides.get("exponent", self.exponent)),
             "Constant": overrides.get("Constant", overrides.get("constant", self.constant)),
             "PondedArea": overrides.get(
-                "PondedArea", overrides.get("ponded_area", self.ponded_area)
+                "PondedArea",
+                overrides.get("SurDepth", overrides.get("ponded_area", self.ponded_area)),
             ),
             "EvapFrac": overrides.get("EvapFrac", overrides.get("evap_frac", self.evap_frac)),
             "Psi": overrides.get("Psi", overrides.get("psi", self.psi)),
@@ -556,6 +556,9 @@ class StorageDefaults:
                 f"{_format_value(data['IMD'])}"
             )
         if data["StorageCurve"] == "TABULAR":
+            if not isinstance(data["Coefficient"], str):
+                msg = f"storage {name!r} is TABULAR: pass the curve name as coefficient"
+                raise ValueError(msg)
             # TABULAR: CurveName replaces Coeff/Exp/Const
             return (
                 f"{common}{data['StorageCurve']:<{w[4]}} {data['Coefficient']:<{w[5]}} "
