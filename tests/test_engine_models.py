@@ -190,3 +190,15 @@ def test_default_weir_xsection_is_converted_for_us_models(tmp_path):
     assert [float(v) for v in xsection_row("CFS")[2:4]] == pytest.approx(
         [3.28084, 3.28084], rel=1e-4
     )
+
+
+def test_patterns_tags_dwf_and_map_sections_run_in_the_engine(tmp_path):
+    gen = _rain_free(
+        dwf={"J1": {"Baseline": 1.0, "Patterns": "P1"}},
+        patterns={"P1": {"Type": "HOURLY", "Multipliers": [1.0] * 24}},
+        tags={"J1": {"ElementType": "Node", "Tag": "inlet"}},
+        coordinates={"J1": {"x": 0.0, "y": 0.0}, "O1": {"x": 100.0, "y": 0.0}},
+        vertices={"C1": [(50.0, 5.0)]},
+        polygons={"S1": [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]},
+    )
+    run_model(gen, tmp_path)

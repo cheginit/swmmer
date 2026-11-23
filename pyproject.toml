@@ -374,7 +374,6 @@ ini_options.addopts = [
   "--import-mode=importlib",
   "-v",
   "--cov",
-  "--cov-append",
   "--cov-branch",
   "--cov-report=xml",
   "--junitxml=junit.xml",

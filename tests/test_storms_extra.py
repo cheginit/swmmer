@@ -27,6 +27,7 @@ def test_hyetograph_conserves_and_terminates():
     assert len(hyeto.times) == len(hyeto.intensity)
     assert (hyeto.intensity >= 0).all()
     assert hyeto.intensity[-1] == 0.0  # rain stops cleanly
+    assert hyeto.intensity.sum() * 6 / 60 == pytest.approx(150.0)
 
 
 def test_hyetograph_accepts_datetime_start():

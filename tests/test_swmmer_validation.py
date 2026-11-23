@@ -2,7 +2,7 @@
 
 Most checks are pre-flight (they fire before the native engine / C library is
 touched), so they run without ``runswmm`` installed.  The few that need the
-engine are guarded by :data:`_HAS_ENGINE`.
+engine use the ``engine`` fixture, which fails when it is missing.
 """
 
 from __future__ import annotations
@@ -19,20 +19,6 @@ from swmmer import (
     run_swmm,
     write_rain_dat,
 )
-
-
-def _engine_available() -> bool:
-    """True when the SWMM engine is resolvable (bundled in the wheel or on PATH)."""
-    try:
-        find_engine()
-        find_output_lib()
-    except FileNotFoundError:
-        return False
-    return True
-
-
-_HAS_ENGINE = _engine_available()
-
 
 # --- storms -----------------------------------------------------------------
 
@@ -205,7 +191,7 @@ def test_swmmresults_bad_output_lib_raises(tmp_path):
 # --- engine-gated discovery -------------------------------------------------
 
 
-@pytest.mark.skipif(not _HAS_ENGINE, reason="runswmm engine not installed")
+@pytest.mark.usefixtures("engine")
 def test_find_engine_and_output_lib_when_installed():
     engine = find_engine()
     assert engine.is_file()

@@ -11,23 +11,12 @@ from swmmer import (
     NodeAttr,
     SubcatchAttr,
     SWMMResults,
-    find_engine,
-    find_output_lib,
 )
 
 _OUT = Path(__file__).parent / "data" / "swmmer" / "test_example1.out"
 
 
-def _engine_available() -> bool:
-    try:
-        find_engine()
-        find_output_lib()
-    except FileNotFoundError:
-        return False
-    return True
-
-
-pytestmark = pytest.mark.skipif(not _engine_available(), reason="SWMM engine/library not available")
+pytestmark = pytest.mark.usefixtures("engine")
 
 
 @pytest.fixture
