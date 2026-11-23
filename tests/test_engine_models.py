@@ -247,3 +247,16 @@ def test_regulator_offsets_default_to_the_node_invert_in_elevation_mode(
     )
     text = gen.generate(tmp_path / "given.inp").read_text()
     assert _section_row(text, section, "R1")[column] == "2"
+
+
+@pytest.mark.parametrize(
+    "weir_type", ["TRANSVERSE", "SIDEFLOW", "ROADWAY", "V-NOTCH", "TRAPEZOIDAL"]
+)
+@pytest.mark.parametrize("xsections", [{}, {"W1": {}}])
+def test_weir_of_every_type_without_xsection_runs_in_the_engine(tmp_path, weir_type, xsections):
+    gen = _rain_free(
+        conduits={},
+        xsections=xsections,
+        weirs={"W1": {"inlet_node": "J1", "outlet_node": "O1", "weir_type": weir_type}},
+    )
+    run_model(gen, tmp_path)

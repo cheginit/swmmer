@@ -339,6 +339,24 @@ class SWMMInputGenerator:
             for name, props in self.outlets.items()
         )
 
+    def _weir_xsection(self, link: str, weir_defaults: WeirDefaults) -> dict[str, Any]:
+        """Return the open shape SWMM requires for the weir type of ``link``."""
+        w = self.weirs[link]
+        wtype = str(w.get("WeirType", w.get("weir_type", weir_defaults.weir_type))).upper()
+        h, width = weir_defaults.xsection_height, weir_defaults.xsection_width
+        if wtype == "V-NOTCH":
+            return {"shape": "TRIANGULAR", "geom1": h, "geom2": width}
+        if wtype == "TRAPEZOIDAL":
+            slope = weir_defaults.xsection_side_slope
+            return {
+                "shape": "TRAPEZOIDAL",
+                "geom1": h,
+                "geom2": width,
+                "geom3": slope,
+                "geom4": slope,
+            }
+        return {"shape": "RECT_OPEN", "geom1": h, "geom2": width}
+
     def _write_xsections(self, f: TextIOWrapper) -> None:
         """Write XSECTIONS section."""
         # Insertion order, so the same model always writes the same file.
@@ -351,18 +369,9 @@ class SWMMInputGenerator:
         _write_section_header(f, "XSECTIONS", defaults.columns())
         for link in all_links:
             props = self.xsections.get(link)
-            if props is None:
-                # A weir needs an open shape; the circular default is rejected by SWMM.
-                props = (
-                    {
-                        "shape": "RECT_OPEN",
-                        "geom1": weir_defaults.xsection_height,
-                        "geom2": weir_defaults.xsection_width,
-                    }
-                    if link in self.weirs
-                    else {}
-                )
-            f.write(defaults.to_inp_row(link, **props) + "\n")
+            if not props and link in self.weirs:
+                props = self._weir_xsection(link, weir_defaults)
+            f.write(defaults.to_inp_row(link, **(props or {})) + "\n")
 
     def _write_losses(self, f: TextIOWrapper) -> None:
         """Write LOSSES section."""

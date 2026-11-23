@@ -764,9 +764,11 @@ class WeirDefaults:
     # (Rossman 2017) identifies Surcharge = YES as the standard fix for
     # parallel orifice+weir structures sharing the same node pair.
     surcharge: YesNo = "YES"
-    # RECT_OPEN opening written for a weir that has no explicit cross-section.
+    # Opening written for a weir that has no explicit cross-section: RECT_OPEN,
+    # TRIANGULAR (V-NOTCH, width is the top width), or TRAPEZOIDAL by weir type.
     xsection_height: float = 1.0  # m
     xsection_width: float = 1.0  # m
+    xsection_side_slope: float = 1.0  # horizontal per vertical, both sides
 
     _columns: ClassVar[list[str]] = [
         "Name",
