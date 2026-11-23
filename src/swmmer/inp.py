@@ -273,11 +273,17 @@ class SWMMInputGenerator:
         """Write CONDUITS section."""
         if not self.conduits:
             return
-        defaults = defaults_in_flow_units(ConduitDefaults, self._get_options().flow_units)
+        options = self._get_options()
+        defaults = defaults_in_flow_units(ConduitDefaults, options.flow_units)
         _write_section_header(f, "CONDUITS", defaults.columns())
-        f.writelines(
-            defaults.to_inp_row(name, **props) + "\n" for name, props in self.conduits.items()
-        )
+        # An offset default is a height above the invert; as an ELEVATION it would be wrong.
+        unset = {"in_offset": "*", "out_offset": "*"} if options.link_offsets == "ELEVATION" else {}
+        for name, props in self.conduits.items():
+            given = {k.lower() for k in props}
+            fill = {
+                k: v for k, v in unset.items() if k not in given and k.replace("_", "") not in given
+            }
+            f.write(defaults.to_inp_row(name, **fill, **props) + "\n")
 
     def _write_pumps(self, f: TextIOWrapper) -> None:
         """Write PUMPS section."""

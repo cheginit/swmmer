@@ -134,3 +134,33 @@ def test_tabular_outlet_runs_in_the_engine(tmp_path):
         },
     )
     run_model(gen, tmp_path)
+
+
+def _conduit_row(text):
+    block = text.split("[CONDUITS]")[1].split("\n[", maxsplit=1)[0]
+    return next(ln.split() for ln in block.splitlines() if ln.startswith("C1"))
+
+
+def test_elevation_offsets_default_to_the_node_inverts(tmp_path):
+    gen = _rain_free(
+        options=SWMMOptions(
+            start_date="01/01/2000", end_date="01/01/2000", link_offsets="ELEVATION"
+        ),
+        junctions={"J1": {"invert_elev": -5, "max_depth": 3}},
+        outfalls={"O1": {"invert_elev": -5.5}},
+    )
+    rpt = run_model(gen, tmp_path)
+    assert not re.search(r"WARNING 0[345]", rpt)
+    text = gen.generate(tmp_path / "model.inp").read_text()
+    assert _conduit_row(text)[5:7] == ["*", "*"]
+
+
+def test_elevation_offsets_keep_caller_values(tmp_path):
+    gen = _rain_free(
+        options=SWMMOptions(
+            start_date="01/01/2000", end_date="01/01/2000", link_offsets="ELEVATION"
+        ),
+        conduits={"C1": {"inlet_node": "J1", "outlet_node": "O1", "length": 100, "InOffset": 1}},
+    )
+    text = gen.generate(tmp_path / "model.inp").read_text()
+    assert _conduit_row(text)[5:7] == ["1", "*"]
