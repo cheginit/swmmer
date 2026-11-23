@@ -126,7 +126,7 @@ def test_xsections_follow_link_insertion_order(tmp_path: Path):
     assert rows == [*conduits, *weirs, *orifices]
 
 
-def _section_rows(text: str, section: str) -> list[list[str]]:
+def _inp_rows(text: str, section: str) -> list[list[str]]:
     block = text.split(f"[{section}]")[1].split("\n[", maxsplit=1)[0]
     return [
         line.split() for line in block.splitlines() if line.strip() and not line.startswith(";")
@@ -148,7 +148,7 @@ def _unit_model(
         subareas=sections.get("subareas", {}),
     )
     text = gen.generate(tmp_path / "units.inp").read_text()
-    return {s: _section_rows(text, s) for s in ("OPTIONS", "SUBAREAS", "INFILTRATION", "WEIRS")}
+    return {s: _inp_rows(text, s) for s in ("OPTIONS", "SUBAREAS", "INFILTRATION", "WEIRS")}
 
 
 @pytest.mark.parametrize(
@@ -217,8 +217,8 @@ def test_storage_link_and_aquifer_defaults_follow_flow_units(
         aquifers={"AQ": {}},
     )
     text = gen.generate(tmp_path / "placeholders.inp").read_text()
-    st, cond = _section_rows(text, "STORAGE")[0], _section_rows(text, "CONDUITS")[0]
-    xs, aq = _section_rows(text, "XSECTIONS")[0], _section_rows(text, "AQUIFERS")[0]
+    st, cond = _inp_rows(text, "STORAGE")[0], _inp_rows(text, "CONDUITS")[0]
+    xs, aq = _inp_rows(text, "XSECTIONS")[0], _inp_rows(text, "AQUIFERS")[0]
     assert (float(st[2]), float(st[5])) == pytest.approx(storage, rel=1e-5)
     assert float(xs[2]) == pytest.approx(geom1, rel=1e-5)
     assert (float(cond[5]), float(cond[6])) == pytest.approx(offsets, rel=1e-5)
@@ -272,3 +272,24 @@ def test_every_dimensional_default_is_si_and_converted_for_us_models():
                 unclassified.append(f"{name}.{f.name}")
     assert unclassified == []
     assert d.RaingageDefaults().rain_units == "MM"
+
+
+def test_projected_coordinates_keep_full_precision(tmp_path: Path):
+    ys = [4649776.25, 4649776.75, 4649777.0]
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"),
+        junctions={f"J{i}": {} for i in range(3)},
+        coordinates={f"J{i}": {"x": 500123.456 + i, "y": y} for i, y in enumerate(ys)},
+        vertices={"C1": [(500123.456, ys[0]), (500124.5, ys[1])]},
+        polygons={"S1": [(500123.456, ys[0]), (500125.125, ys[2])]},
+    )
+    text = gen.generate(tmp_path / "utm.inp").read_text()
+    coords = _inp_rows(text, "COORDINATES")
+    assert [(float(x), float(y)) for _, x, y in coords] == [
+        (500123.456 + i, y) for i, y in enumerate(ys)
+    ]
+    assert _inp_rows(text, "VERTICES") == [
+        ["C1", "500123.456", "4649776.25"],
+        ["C1", "500124.5", "4649776.75"],
+    ]
+    assert _inp_rows(text, "Polygons")[1] == ["S1", "500125.125", "4649777.0"]

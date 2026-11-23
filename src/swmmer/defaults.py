@@ -1660,7 +1660,8 @@ class CoordinateDefaults:
         x = overrides.get("X", overrides.get("x", self.x))
         y = overrides.get("Y", overrides.get("y", self.y))
         w = self._widths
-        return f"{name:<{w[0]}} {_format_value(x):<{w[1]}} {_format_value(y)}"
+        # Shortest round-trip repr: projected coordinates keep full precision.
+        return f"{name:<{w[0]}} {float(x)!r:<{w[1]}} {float(y)!r}"
 
 
 _IN, _FT = 25.4, 0.3048
