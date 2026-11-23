@@ -323,3 +323,28 @@ def test_tabular_storage_needs_a_curve_name():
         d.StorageDefaults().to_inp_row("ST1", storage_curve="TABULAR")
     row = d.StorageDefaults().to_inp_row("ST1", storage_curve="TABULAR", coefficient="CRV")
     assert row.split()[4:6] == ["TABULAR", "CRV"]
+
+
+def test_numpy_bool_writes_yes_no():
+    import numpy as np
+
+    from swmmer.defaults import _format_value
+
+    assert [_format_value(np.True_), _format_value(np.False_)] == ["YES", "NO"]
+
+
+def test_inp_is_written_as_utf8_under_a_c_locale(tmp_path: Path):
+    import os
+    import subprocess
+    import sys
+
+    out = tmp_path / "utf8.inp"
+    code = (
+        "from swmmer import SWMMInputGenerator, SWMMOptions;"
+        "SWMMInputGenerator(title='Se\\u00f1or model',"
+        " options=SWMMOptions(start_date='01/01/2000', end_date='01/01/2000'))"
+        f".generate({str(out)!r})"
+    )
+    env = {**os.environ, "LC_ALL": "C", "LANG": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"}
+    subprocess.run([sys.executable, "-c", code], env=env, check=True)
+    assert "Se\u00f1or model" in out.read_bytes().decode("utf-8")

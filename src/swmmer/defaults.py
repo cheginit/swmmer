@@ -14,12 +14,14 @@ Every default is in SI units (m, m^2, mm, mm/hr, and the SI weir coefficient).
 
 from __future__ import annotations
 
-__lazy_modules__ = ["collections.abc", "datetime"]
+__lazy_modules__ = ["collections.abc", "datetime", "numpy"]
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, get_args
+
+import numpy as np
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
@@ -83,7 +85,7 @@ def _format_value(value: Any) -> str:
     """Format a value for INP file output."""
     if value is None or value == "":
         return ""
-    if isinstance(value, bool):
+    if isinstance(value, (bool, np.bool_)):
         return "YES" if value else "NO"
     if isinstance(value, float):
         return f"{value:g}"

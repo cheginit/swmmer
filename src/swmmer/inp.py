@@ -610,7 +610,7 @@ class SWMMInputGenerator:
         """
         filepath = prepare_output_file(filepath, what="INP file")
 
-        with filepath.open("w") as f:
+        with filepath.open("w", encoding="utf-8") as f:
             self._write_title(f)
             self._write_options(f)
             self._write_evaporation(f)
