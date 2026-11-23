@@ -155,8 +155,8 @@ class SWMMOptions:
     # SWMM-recommended dummy surface area at junctions (SWMM manual Sec.
     # A.5), stabilizes DYNWAVE at tiny/shallow manholes that would
     # otherwise see rapid level changes and fail iteration convergence.
-    # None picks the EPA SWMM reference value in the model's units:
-    # 1.167 m^2 for SI flow units, 12.566 sq ft for US ones.
+    # None leaves MIN_SURFAREA out, so SWMM applies its own 12.566 sq ft
+    # (1.167 m^2) whatever the flow units.
     min_surfarea: float | None = None
     # Bump iteration cap from 8 to 20 to reduce "max trials exceeded"
     # continuity errors at junctions with parallel orifice/weir links and
@@ -224,8 +224,6 @@ class SWMMOptions:
             self.report_start_date = self.start_date
         if self.report_start_time is None:
             self.report_start_time = self.start_time
-        if self.min_surfarea is None:
-            self.min_surfarea = 12.566 if self.flow_units in _US_FLOW_UNITS else 1.167
 
     @classmethod
     def from_rain_data(
@@ -1663,23 +1661,30 @@ class CoordinateDefaults:
         return f"{name:<{w[0]}} {_format_value(x):<{w[1]}} {_format_value(y)}"
 
 
-# Defaults stated in inches or in/hr (SWMM's US units), written in mm or mm/hr
-# for SI models.
-_INCH_FIELDS: dict[type, tuple[str, ...]] = {
-    SubareaDefaults: ("s_imperv", "s_perv"),
-    InfiltrationHortonDefaults: ("max_rate", "min_rate", "max_infil"),
-    InfiltrationGreenAmptDefaults: ("suction", "hyd_con"),
-    InfiltrationCurveNumberDefaults: ("hyd_con",),
+_IN, _FT = 25.4, 0.3048
+# Defaults stated in SWMM's US units (in, in/hr, ft), with the factor that gives
+# the SI value. Aquifer tension slope is a length in the engine (ft or m).
+_US_TO_SI: dict[type, dict[str, float]] = {
+    SubareaDefaults: {"s_imperv": _IN, "s_perv": _IN},
+    InfiltrationHortonDefaults: {"max_rate": _IN, "min_rate": _IN, "max_infil": _IN},
+    InfiltrationGreenAmptDefaults: {"suction": _IN, "hyd_con": _IN},
+    InfiltrationCurveNumberDefaults: {"hyd_con": _IN},
+    AquiferDefaults: {"ksat": _IN, "seep": _IN, "tslope": _FT, "ets": _FT, "ebot": _FT, "egw": _FT},
 }
 # Defaults stated in SI units, with the factor that gives the US value. A weir
-# coefficient scales with the square root of length.
-_SI_TO_US: dict[type, dict[str, float]] = {WeirDefaults: {"disch_coeff": 1 / 0.3048**0.5}}
+# coefficient scales with the square root of length; the storage coefficient is
+# an area while its exponent is 0.
+_SI_TO_US: dict[type, dict[str, float]] = {
+    WeirDefaults: {"disch_coeff": 1 / _FT**0.5},
+    StorageDefaults: {"max_depth": 1 / _FT, "coefficient": 1 / _FT**2},
+    XSectionDefaults: {"geom1": 1 / _FT},
+    ConduitDefaults: {"in_offset": 1 / _FT, "out_offset": 1 / _FT},
+}
 
 
-def in_flow_units[T: DataclassInstance](defaults: T, flow_units: str) -> T:
-    """Return a copy of ``defaults`` with its unit-bearing values in ``flow_units``' system."""
-    if flow_units in _US_FLOW_UNITS:
-        scale = _SI_TO_US.get(type(defaults), {})
-    else:
-        scale = dict.fromkeys(_INCH_FIELDS.get(type(defaults), ()), 25.4)
-    return replace(defaults, **{f: getattr(defaults, f) * k for f, k in scale.items()})
+def defaults_in_flow_units[T: DataclassInstance](cls: type[T], flow_units: str) -> T:
+    """Return ``cls``'s defaults with every unit-bearing value in ``flow_units``' system."""
+    table = _SI_TO_US if flow_units in _US_FLOW_UNITS else _US_TO_SI
+    defaults = cls()
+    scale = table.get(cls, {})
+    return replace(defaults, **{name: getattr(defaults, name) * k for name, k in scale.items()})

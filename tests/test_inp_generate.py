@@ -152,22 +152,22 @@ def _unit_model(
 
 
 @pytest.mark.parametrize(
-    ("flow_units", "s_imperv_perv", "horton_rates", "weir_coeff", "min_surfarea"),
+    ("flow_units", "s_imperv_perv", "horton_rates", "weir_coeff"),
     [
-        ("CFS", (0.05, 0.1), (3.0, 0.5), 3.3328, 12.566),
-        ("LPS", (1.27, 2.54), (76.2, 12.7), 1.84, 1.167),
+        ("CFS", (0.05, 0.1), (3.0, 0.5), 3.3328),
+        ("LPS", (1.27, 2.54), (76.2, 12.7), 1.84),
     ],
 )
 def test_unit_bearing_defaults_follow_flow_units(
-    tmp_path: Path, flow_units, s_imperv_perv, horton_rates, weir_coeff, min_surfarea
+    tmp_path: Path, flow_units, s_imperv_perv, horton_rates, weir_coeff
 ):
     """Inch-valued defaults become mm in SI models; SI-valued ones become US in US models."""
     rows = _unit_model(tmp_path, flow_units=flow_units)
     assert [float(v) for v in rows["SUBAREAS"][0][3:5]] == pytest.approx(s_imperv_perv)
     assert [float(v) for v in rows["INFILTRATION"][0][1:3]] == pytest.approx(horton_rates)
     assert float(rows["WEIRS"][0][5]) == pytest.approx(weir_coeff, abs=1e-4)
-    options = dict(row for row in rows["OPTIONS"] if len(row) == 2)
-    assert float(options["MIN_SURFAREA"]) == pytest.approx(min_surfarea)
+    # Unset, MIN_SURFAREA is left to SWMM, whose default is the same area in both systems.
+    assert "MIN_SURFAREA" not in dict(row for row in rows["OPTIONS"] if len(row) == 2)
 
 
 @pytest.mark.parametrize(
@@ -195,3 +195,31 @@ def test_explicit_unit_values_are_written_as_given(tmp_path: Path, flow_units):
     assert float(dict(r for r in rows["OPTIONS"] if len(r) == 2)["MIN_SURFAREA"]) == pytest.approx(
         2.0
     )
+
+
+@pytest.mark.parametrize(
+    ("flow_units", "storage", "geom1", "offsets", "aquifer"),
+    [
+        ("CFS", (32.8084, 10763.9), 3.28084, (0.000328084,) * 2, (0.1, 15.0, 14.0, 0.002, 10.0)),
+        ("LPS", (10.0, 1000.0), 1.0, (0.0001,) * 2, (2.54, 4.572, 4.2672, 0.0508, 3.048)),
+    ],
+)
+def test_storage_link_and_aquifer_defaults_follow_flow_units(
+    tmp_path: Path, flow_units, storage, geom1, offsets, aquifer
+):
+    """SI-valued storage and link placeholders and US-valued aquifer defaults match the model units."""
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000", flow_units=flow_units),
+        junctions={"J1": {}},
+        outfalls={"O1": {}},
+        storage={"ST": {}},
+        conduits={"C1": {"inlet_node": "J1", "outlet_node": "O1"}},
+        aquifers={"AQ": {}},
+    )
+    text = gen.generate(tmp_path / "placeholders.inp").read_text()
+    st, cond = _section_rows(text, "STORAGE")[0], _section_rows(text, "CONDUITS")[0]
+    xs, aq = _section_rows(text, "XSECTIONS")[0], _section_rows(text, "AQUIFERS")[0]
+    assert (float(st[2]), float(st[5])) == pytest.approx(storage, rel=1e-5)
+    assert float(xs[2]) == pytest.approx(geom1, rel=1e-5)
+    assert (float(cond[5]), float(cond[6])) == pytest.approx(offsets, rel=1e-5)
+    assert [float(aq[i]) for i in (4, 6, 8, 9, 11)] == pytest.approx(aquifer, rel=1e-5)

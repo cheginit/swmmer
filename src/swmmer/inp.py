@@ -41,7 +41,7 @@ from swmmer.defaults import (
     WashoffDefaults,
     WeirDefaults,
     XSectionDefaults,
-    in_flow_units,
+    defaults_in_flow_units,
 )
 
 if TYPE_CHECKING:
@@ -157,10 +157,10 @@ class SWMMInputGenerator:
         inf_type = self._get_infiltration_type()
         units = self._get_options().flow_units
         if inf_type in ("GREEN_AMPT", "MODIFIED_GREEN_AMPT"):
-            return in_flow_units(InfiltrationGreenAmptDefaults(), units)
+            return defaults_in_flow_units(InfiltrationGreenAmptDefaults, units)
         if inf_type == "CURVE_NUMBER":
-            return in_flow_units(InfiltrationCurveNumberDefaults(), units)
-        return in_flow_units(InfiltrationHortonDefaults(), units)
+            return defaults_in_flow_units(InfiltrationCurveNumberDefaults, units)
+        return defaults_in_flow_units(InfiltrationHortonDefaults, units)
 
     def _write_title(self, f: TextIOWrapper) -> None:
         """Write TITLE section."""
@@ -211,7 +211,7 @@ class SWMMInputGenerator:
         """Write SUBAREAS section."""
         if not self.subcatchments:
             return
-        defaults = in_flow_units(SubareaDefaults(), self._get_options().flow_units)
+        defaults = defaults_in_flow_units(SubareaDefaults, self._get_options().flow_units)
         _write_section_header(f, "SUBAREAS", defaults.columns())
         for name in self.subcatchments:
             props = self.subareas.get(name, {})
@@ -251,7 +251,7 @@ class SWMMInputGenerator:
         """Write STORAGE section."""
         if not self.storage:
             return
-        defaults = StorageDefaults()
+        defaults = defaults_in_flow_units(StorageDefaults, self._get_options().flow_units)
         _write_section_header(f, "STORAGE", defaults.columns())
         f.writelines(
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.storage.items()
@@ -261,7 +261,7 @@ class SWMMInputGenerator:
         """Write CONDUITS section."""
         if not self.conduits:
             return
-        defaults = ConduitDefaults()
+        defaults = defaults_in_flow_units(ConduitDefaults, self._get_options().flow_units)
         _write_section_header(f, "CONDUITS", defaults.columns())
         f.writelines(
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.conduits.items()
@@ -291,7 +291,7 @@ class SWMMInputGenerator:
         """Write WEIRS section."""
         if not self.weirs:
             return
-        defaults = in_flow_units(WeirDefaults(), self._get_options().flow_units)
+        defaults = defaults_in_flow_units(WeirDefaults, self._get_options().flow_units)
         _write_section_header(f, "WEIRS", defaults.columns())
         f.writelines(
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.weirs.items()
@@ -313,7 +313,7 @@ class SWMMInputGenerator:
         all_links = dict.fromkeys([*self.conduits, *self.weirs, *self.orifices])
         if not all_links and not self.xsections:
             return
-        defaults = XSectionDefaults()
+        defaults = defaults_in_flow_units(XSectionDefaults, self._get_options().flow_units)
         _write_section_header(f, "XSECTIONS", defaults.columns())
         for link in all_links:
             props = self.xsections.get(link, {})
@@ -528,7 +528,7 @@ class SWMMInputGenerator:
         """Write AQUIFERS section."""
         if not self.aquifers:
             return
-        defaults = AquiferDefaults()
+        defaults = defaults_in_flow_units(AquiferDefaults, self._get_options().flow_units)
         _write_section_header(f, "AQUIFERS", defaults.columns())
         f.writelines(
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.aquifers.items()
