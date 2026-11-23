@@ -656,7 +656,8 @@ class PumpDefaults:
         """Generate INP file row for a pump."""
         inlet = overrides.get("InletNode", overrides.get("inlet_node", ""))
         outlet = overrides.get("OutletNode", overrides.get("outlet_node", ""))
-        curve = overrides.get("PumpCurve", overrides.get("pump_curve", ""))
+        # An empty curve collapses the columns; * is SWMM's ideal pump.
+        curve = overrides.get("PumpCurve", overrides.get("pump_curve", "")) or "*"
         data = {
             "InitStatus": overrides.get(
                 "InitStatus", overrides.get("init_status", self.init_status)

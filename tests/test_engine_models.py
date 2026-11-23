@@ -260,3 +260,14 @@ def test_weir_of_every_type_without_xsection_runs_in_the_engine(tmp_path, weir_t
         weirs={"W1": {"inlet_node": "J1", "outlet_node": "O1", "weir_type": weir_type}},
     )
     run_model(gen, tmp_path)
+
+
+def test_pump_without_a_curve_is_an_ideal_pump_in_the_engine(tmp_path):
+    gen = _rain_free(
+        conduits={},
+        xsections={},
+        pumps={"P1": {"inlet_node": "J1", "outlet_node": "O1"}},
+    )
+    run_model(gen, tmp_path)
+    text = gen.generate(tmp_path / "model.inp").read_text()
+    assert _section_row(text, "PUMPS", "P1")[1:4] == ["J1", "O1", "*"]
