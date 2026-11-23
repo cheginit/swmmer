@@ -173,3 +173,36 @@ def test_run_swmm_rejects_output_aliasing_input_or_engine(good_inp, tmp_path, vi
         run_swmm(good_inp, engine=fake_engine, **{target: path})
     assert good_inp.exists()
     assert fake_engine.exists()
+
+
+def test_progress_run_stops_the_engine_when_interrupted(monkeypatch):
+    import subprocess
+    import sys
+
+    pytest.importorskip("tqdm")
+    children = []
+
+    class Recording(subprocess.Popen):
+        def __init__(self, _cmd, **kw):
+            code = "import time; print('5%', flush=True); time.sleep(60)"
+            super().__init__([sys.executable, "-c", code], **kw)
+            children.append(self)
+
+    class Bar:
+        def __init__(self, **kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def refresh(self):
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(subprocess, "Popen", Recording)
+    monkeypatch.setattr("tqdm.auto.tqdm", Bar)
+    with pytest.raises(KeyboardInterrupt):
+        run._run_with_progress(["engine"], Path("model.inp"))
+    assert children[0].poll() is not None

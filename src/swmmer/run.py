@@ -293,20 +293,28 @@ def _run_with_progress(cmd: list[str], inp: Path) -> None:
         # PIPE guarantees a stream; cast narrows Popen.stdout (IO | None) for the type checker.
         stdout = cast("IO[str]", proc.stdout)
         tail = ""  # rolling stdout tail, kept for the error message on failure
-        with tqdm(total=100, bar_format="{percentage:3.0f}%|{bar}|") as bar:
-            buf = ""
-            # read(1) so we can split on \r (the progress line is a single
-            # \n-line refreshed via \r); the engine's output is tiny, so per-char is fine.
-            for ch in iter(lambda: stdout.read(1), ""):
-                if ch in "\r\n":
-                    match = re.search(r"([\d.]+)%", buf)
-                    if match:
-                        bar.n = float(match.group(1))
-                        bar.refresh()
-                    tail = (tail + buf + "\n")[-2000:]
-                    buf = ""
-                else:
-                    buf += ch
+        try:
+            with tqdm(total=100, bar_format="{percentage:3.0f}%|{bar}|") as bar:
+                buf = ""
+                # read(1) so we can split on \r (the progress line is a single
+                # \n-line refreshed via \r); the engine's output is tiny, so per-char is fine.
+                for ch in iter(lambda: stdout.read(1), ""):
+                    if ch in "\r\n":
+                        match = re.search(r"([\d.]+)%", buf)
+                        if match:
+                            bar.n = float(match.group(1))
+                            bar.refresh()
+                        tail = (tail + buf + "\n")[-2000:]
+                        buf = ""
+                    else:
+                        buf += ch
+        except BaseException:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            raise
     if proc.returncode != 0:
         msg = f"runswmm failed (rc={proc.returncode}) on {inp}\n{tail}"
         raise RuntimeError(msg)
