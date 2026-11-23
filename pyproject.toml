@@ -115,7 +115,6 @@ wheel.exclude = [
   "swmmer/_engine/CONTRIBUTORS",
   "swmmer/_engine/include/**",
   "swmmer/_engine/lib/*.lib",    # Windows import libs: link-time only, unused at runtime
-  "swmmer/_engine/LICENSE",
 ]
 # CMake-installed engine (runswmm + libs) lands under swmmer/_engine/{bin,lib}.
 wheel.install-dir = "swmmer/_engine"
@@ -148,7 +147,6 @@ cmake.args = [ "-GXcode", "-DCMAKE_OSX_DEPLOYMENT_TARGET:STRING=11.0" ]
 cmake = ">=3.23"
 ninja = ">=1.11"
 llvm-openmp = "*"
-proj = "*"
 
 [tool.pixi.environments]
 dev = { features = [ "dev", "py314" ] }

@@ -40,6 +40,11 @@ add_subdirectory(${SWMM_DIR} ${CMAKE_BINARY_DIR}/swmm-build)
 # consumed it (find_package is an imported target -- build never re-reads it).
 swmm_engine_openmp_post(${SWMM_DIR})
 
+# macOS wheels bundle LLVM libomp: ship its license with them.
+if(APPLE)
+  install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/licenses/LICENSE-llvm-openmp.txt DESTINATION licenses)
+endif()
+
 # Local macOS builds link the env's libomp. Install its real file next to the engine
 # libraries (runswmm finds ../lib, libswmm5 its own directory) so the wheel carries
 # its OpenMP runtime and runs from any env that reuses it.
