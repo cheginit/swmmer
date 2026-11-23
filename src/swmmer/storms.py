@@ -191,7 +191,11 @@ def duration_hours(duration: str) -> float:
 
     """
     value, _, unit = duration.partition("-")
-    hours = float(value)
+    try:
+        hours = float(value)
+    except ValueError:
+        msg = f"Unrecognized duration label: {duration!r}"
+        raise ValueError(msg) from None
     if unit.startswith("min"):
         return hours / 60.0
     if unit.startswith(("hr", "hour")):
@@ -256,6 +260,9 @@ def build_nrcs_hyetograph(
     start_dt = _coerce_start(start)
     dur_h = duration_hours(duration)
     dur_min = dur_h * 60.0
+    if int(dt_min) != dt_min:
+        msg = f"dt_min must be a whole number of minutes, got {dt_min!r}"
+        raise ValueError(msg)
     if dt_min <= 0 or not float(dur_min / dt_min).is_integer():
         msg = (
             f"timestep_min ({dt_min}) must be a positive divisor of the storm duration "
@@ -316,7 +323,7 @@ def write_rain_dat(hyeto: Hyetograph, path: str | Path, *, comment: str = "") ->
     path = prepare_output_file(path, what="rain .dat file")
     lines = [f";{comment}"] if comment else []
     lines.extend(
-        f"{hyeto.gage}   {t:%Y %m %d %H %M}    {v:.4f}"
+        f"{hyeto.gage}   {t:%Y %m %d %H %M}    {v:.6f}"
         for t, v in zip(hyeto.times, hyeto.intensity.tolist(), strict=True)
     )
     path.write_text("\n".join(lines) + "\n")
