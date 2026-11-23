@@ -92,8 +92,8 @@ def test_hyetograph_raingage_props_match_the_written_rain_file(tmp_path):
     assert report_value(rpt, "Total Precipitation") == pytest.approx(100.0, rel=1e-3)
 
 
-def test_default_raingage_format_is_intensity():
-    assert RaingageDefaults().format == "INTENSITY"
+def test_default_raingage_format_is_volume():
+    assert RaingageDefaults().format == "VOLUME"
 
 
 def test_default_groundwater_row_runs_in_the_engine(tmp_path):

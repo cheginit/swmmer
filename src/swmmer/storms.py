@@ -312,6 +312,11 @@ def write_rain_dat(hyeto: Hyetograph, path: str | Path, *, comment: str = "") ->
     Path
         The written file path.
 
+    Notes
+    -----
+    The file holds intensities.  Build its gage with ``Hyetograph.raingage_props``;
+    the ``raingages`` default format (VOLUME) would read the values as depths.
+
     Raises
     ------
     IsADirectoryError
