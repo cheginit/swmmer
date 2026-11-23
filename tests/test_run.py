@@ -113,6 +113,12 @@ def test_results_reject_invalid_attributes(good_inp):
             res.node_attribute(LinkAttr.CAPACITY, 0)
         with pytest.raises(TypeError, match="not a node attribute"):
             res.to_pandas(LinkAttr.CAPACITY, "node")
+        with pytest.raises(TypeError, match="not a node attribute"):
+            res.node_series(res.node_names[0], LinkAttr.FLOW)
+        with pytest.raises(TypeError, match="not a link attribute"):
+            res.link_series(res.link_names[0], NodeAttr.TOTAL_INFLOW)
+        with pytest.raises(TypeError, match="not a subcatchment attribute"):
+            res.subcatchment_series(res.subcatchment_names[0], NodeAttr.TOTAL_INFLOW)
         # Pollutant concentrations follow the built-in attributes.
         assert res.node_series(res.node_names[0], len(NodeAttr)).shape == (res.n_periods,)
 

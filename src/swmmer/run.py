@@ -782,7 +782,7 @@ class SWMMResults:
             If ``name`` is not a node in the output file.
 
         """
-        return self._series(self._lib.SMO_getNodeSeries, _NODE, name, int(attr))
+        return self._series(self._lib.SMO_getNodeSeries, _NODE, name, attr)
 
     def link_series(self, name: str, attr: LinkAttr) -> NDArray[np.float32]:
         """Return the time series of an attribute for a link.
@@ -805,7 +805,7 @@ class SWMMResults:
             If ``name`` is not a link in the output file.
 
         """
-        return self._series(self._lib.SMO_getLinkSeries, _LINK, name, int(attr))
+        return self._series(self._lib.SMO_getLinkSeries, _LINK, name, attr)
 
     def subcatchment_series(self, name: str, attr: SubcatchAttr) -> NDArray[np.float32]:
         """Return the time series of an attribute for a subcatchment.
@@ -828,7 +828,7 @@ class SWMMResults:
             If ``name`` is not a subcatchment in the output file.
 
         """
-        return self._series(self._lib.SMO_getSubcatchSeries, _SUBCATCH, name, int(attr))
+        return self._series(self._lib.SMO_getSubcatchSeries, _SUBCATCH, name, attr)
 
     def system_series(self, attr: SystemAttr) -> NDArray[np.float32]:
         """Return a system-wide attribute time series (e.g. total outfall flow).
