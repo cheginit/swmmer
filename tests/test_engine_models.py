@@ -6,12 +6,16 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from swmmer import (
     SWMMInputGenerator,
     SWMMOptions,
     build_nrcs_hyetograph,
     run_swmm,
+    write_rain_dat,
 )
+from swmmer.defaults import RaingageDefaults
 
 
 def build_model(**sections: Any) -> SWMMInputGenerator:
@@ -76,3 +80,16 @@ def test_timeseries_list_rows_format_datetimes(tmp_path):
         ["A", "01/01/2000", "06:30:00", "1.5"],
         ["B", "01/01/2000", "06:30", "2.5"],
     ]
+
+
+def test_hyetograph_raingage_props_match_the_written_rain_file(tmp_path):
+    hyeto = build_nrcs_hyetograph(100.0, dt_min=6)
+    dat = write_rain_dat(hyeto, tmp_path / "rain.dat")
+    props = hyeto.raingage_props(dat)
+    assert props["interval"] == "0:06"
+    rpt = run_model(build_model(raingages={"RG1": props}), tmp_path)
+    assert report_value(rpt, "Total Precipitation") == pytest.approx(100.0, rel=1e-3)
+
+
+def test_default_raingage_format_is_intensity():
+    assert RaingageDefaults().format == "INTENSITY"

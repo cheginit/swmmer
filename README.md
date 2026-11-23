@@ -55,6 +55,7 @@ from swmmer import build_nrcs_hyetograph, write_rain_dat
 
 hyeto = build_nrcs_hyetograph(150.0, storm_type="III", duration="24-hr")
 write_rain_dat(hyeto, "rain.dat")
+raingages = {"RG1": hyeto.raingage_props("rain.dat")}  # matches the written file
 ```
 
 Run a model and read results by element name:

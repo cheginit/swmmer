@@ -1184,7 +1184,7 @@ class RaingageDefaults:
         raingages={"RG1": {"source": "TIMESERIES", "timeseries": "TS1"}}
     """
 
-    format: RainFormat = "VOLUME"
+    format: RainFormat = "INTENSITY"
     interval: str = "1:00"
     scf: float = 1.0
     source: RainSource = "FILE"
