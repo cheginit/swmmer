@@ -147,12 +147,14 @@ def _parse_links(
 
 
 def _parse_xsections(sec: _Rows) -> dict[str, dict[str, Any]]:
-    """Parse [XSECTIONS] rows that give a numeric height (IRREGULAR/STREET name a curve)."""
+    """Parse [XSECTIONS] heights; IRREGULAR and STREET rows carry an identifier, so are skipped."""
     out: dict[str, dict[str, Any]] = {}
     for r in sec.get("XSECTIONS", []):
+        if len(r) < 3 or r[1].upper() in {"IRREGULAR", "STREET"}:
+            continue
         try:
             out[r[0]] = {"shape": r[1], "height": float(r[2])}
-        except (IndexError, ValueError):
+        except ValueError:
             continue
     return out
 

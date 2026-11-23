@@ -129,3 +129,13 @@ def test_plot_profile_names_nodes_without_coordinates(tmp_path: Path):
     inp.write_text(_CHANNEL_INP.replace("O1 100 0\n", "").replace("IRREGULAR T1", "CIRCULAR 1"))
     with pytest.raises(ValueError, match="O1"):
         plot.plot_profile(inp, "J1", "O1")
+
+
+def test_read_inp_does_not_read_numeric_transect_or_street_ids_as_heights(tmp_path: Path):
+    inp = tmp_path / "ids.inp"
+    inp.write_text(
+        _CHANNEL_INP.replace(
+            "C1 IRREGULAR T1", "C1 IRREGULAR 101\nC2 STREET 5\nC3 CIRCULAR 1.5 0 0 0"
+        )
+    )
+    assert plot.read_inp(inp).xsections == {"C3": {"shape": "CIRCULAR", "height": 1.5}}
