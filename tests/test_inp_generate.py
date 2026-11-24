@@ -347,6 +347,17 @@ def test_key_read_in_another_branch_is_known():
     assert row.split()[-1] == "RG1"
 
 
+def test_row_arguments_may_be_passed_by_keyword():
+    import swmmer.defaults as d
+
+    junction = d.JunctionDefaults()
+    assert junction.to_inp_row(name="J1", MaxDepth=2) == junction.to_inp_row("J1", MaxDepth=2)
+    buildup = d.BuildupDefaults()
+    assert buildup.to_inp_row(landuse="LU", pollutant="TSS") == buildup.to_inp_row("LU", "TSS")
+    with pytest.raises(TypeError, match=r"row 'J1': unknown override keys \['bogus'\]"):
+        junction.to_inp_row(name="J1", bogus=1)
+
+
 def test_every_row_builder_checks_its_keys():
     import swmmer.defaults as d
 

@@ -15,10 +15,11 @@ Every default is in SI units (m, m^2, mm, mm/hr, and the SI weir coefficient).
 
 from __future__ import annotations
 
-__lazy_modules__ = ["ast", "collections.abc", "datetime", "numpy", "pathlib"]
+__lazy_modules__ = ["ast", "collections.abc", "datetime", "inspect", "numpy", "pathlib"]
 
 import ast
 import functools
+import inspect
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -131,12 +132,19 @@ def _keys_read_by_rows() -> dict[str, frozenset[str]]:
 def _reject_unknown_keys[R: Callable[..., str]](row: R) -> R:
     """Make ``row`` raise TypeError for an override key it never reads, as for a bad keyword."""
     owner = row.__qualname__.split(".")[0]
+    # The row's own arguments after self, which a caller may also pass by keyword.
+    formal = [
+        p.name
+        for p in inspect.signature(row).parameters.values()
+        if p.kind is p.POSITIONAL_OR_KEYWORD
+    ][1:]
 
     @functools.wraps(row)
     def checked(self: Any, *args: Any, **overrides: Any) -> str:
         known = _keys_read_by_rows().get(owner)
-        if known is not None and (unknown := sorted(set(overrides) - known)):
-            msg = f"{owner} row {', '.join(map(repr, args))}: unknown override keys {unknown}"
+        if known is not None and (unknown := sorted(set(overrides) - known - set(formal))):
+            ids = [*args, *(overrides[p] for p in formal if p in overrides)]
+            msg = f"{owner} row {', '.join(map(repr, ids))}: unknown override keys {unknown}"
             raise TypeError(msg)
         return row(self, *args, **overrides)
 
