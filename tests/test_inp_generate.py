@@ -373,6 +373,16 @@ def test_unknown_key_in_a_handwritten_section_raises(
         gen.generate(tmp_path / "typo.inp")
 
 
+@pytest.mark.parametrize("section", ["subareas", "infiltration", "xsections"])
+def test_entry_without_its_element_raises(tmp_path: Path, section: str):
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"),
+        **{section: {"X9": {}}},
+    )
+    with pytest.raises(ValueError, match=rf"{section} entries have no matching element: \['X9'\]"):
+        gen.generate(tmp_path / "orphan.inp")
+
+
 def test_key_read_in_another_branch_is_known():
     import swmmer.defaults as d
 

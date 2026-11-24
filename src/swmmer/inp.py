@@ -627,6 +627,18 @@ class SWMMInputGenerator:
         if "Units" in self.map_settings:
             f.write(f"Units      {self.map_settings['Units']}\n")
 
+    def _check_parents(self) -> None:
+        """Raise for an entry whose element is missing, since its section would drop it."""
+        links = {*self.conduits, *self.weirs, *self.orifices}
+        for section, entries, parents in (
+            ("subareas", self.subareas, self.subcatchments),
+            ("infiltration", self.infiltration, self.subcatchments),
+            ("xsections", self.xsections, links),
+        ):
+            if orphans := [name for name in entries if name not in parents]:
+                msg = f"{section} entries have no matching element: {orphans}"
+                raise ValueError(msg)
+
     def _check_names(self) -> None:
         """Raise for a name SWMM would not read as one field."""
         for section in fields(self):
@@ -662,10 +674,12 @@ class SWMMInputGenerator:
         OSError
             If the parent directory cannot be created.
         ValueError
-            If an element name is empty or contains whitespace.
+            If an element name is empty or contains whitespace, or a subarea,
+            infiltration, or cross-section entry has no element.
 
         """
         self._check_names()
+        self._check_parents()
         filepath = prepare_output_file(filepath, what="INP file")
 
         with filepath.open("w", encoding="utf-8") as f:
