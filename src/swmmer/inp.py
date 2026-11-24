@@ -51,6 +51,13 @@ if TYPE_CHECKING:
     from .defaults import InfiltrationType
 
 
+def _reject_unknown(section: str, name: str, props: dict[str, Any], known: set[str]) -> None:
+    """Raise TypeError for a key the section never reads, as the row builders do."""
+    if unknown := sorted(set(props) - known):
+        msg = f"{section} {name!r}: unknown keys {unknown}"
+        raise TypeError(msg)
+
+
 def _ts_cell(value: Any) -> str:
     """Format a TIMESERIES date or time cell; datetimes become ``MM/DD/YYYY HH:MM:SS``."""
     if isinstance(value, datetime):
@@ -400,6 +407,7 @@ class SWMMInputGenerator:
         f.write("\n[DWF]\n")
         f.write(";;Node           Constituent      Baseline   Patterns\n")
         for node, props in self.dwf.items():
+            _reject_unknown("dwf", node, props, {"Constituent", "Baseline", "Patterns"})
             constituent = props.get("Constituent", "FLOW")
             baseline = props.get("Baseline", 0)
             patterns = props.get("Patterns", "")
@@ -412,6 +420,9 @@ class SWMMInputGenerator:
         f.write("\n[CURVES]\n")
         f.write(";;Name           Type       X-Value    Y-Value\n")
         for name, props in self.curves.items():
+            _reject_unknown(
+                "curves", name, props, {"Type", "X-Values", "x_values", "Y-Values", "y_values"}
+            )
             curve_type = props.get("Type", "")
             x_values = props.get("X-Values", props.get("x_values", []))
             y_values = props.get("Y-Values", props.get("y_values", []))
@@ -429,6 +440,9 @@ class SWMMInputGenerator:
         f.write(";;Name           Date       Time       Value\n")
         for name, data in self.timeseries.items():
             if isinstance(data, dict):
+                _reject_unknown(
+                    "timeseries", name, data, {"File", "file", "Times", "times", "Values", "values"}
+                )
                 # Check if this is a FILE reference
                 if "File" in data or "file" in data:
                     filename = data.get("File", data.get("file", ""))
@@ -454,6 +468,7 @@ class SWMMInputGenerator:
         f.write("\n[PATTERNS]\n")
         f.write(";;Name           Type       Multipliers\n")
         for name, props in self.patterns.items():
+            _reject_unknown("patterns", name, props, {"Type", "Multipliers"})
             pattern_type = props.get("Type", "HOURLY")
             multipliers: list[float] = props.get("Multipliers", [])
             if multipliers:
@@ -497,6 +512,7 @@ class SWMMInputGenerator:
             return
         f.write("\n[TAGS]\n")
         for name, props in self.tags.items():
+            _reject_unknown("tags", name, props, {"ElementType", "Tag"})
             elem_type = props.get("ElementType", "Node")
             tag = props.get("Tag", "")
             f.write(f"{elem_type:<10} {name:<16} {tag}".rstrip() + "\n")
@@ -603,6 +619,7 @@ class SWMMInputGenerator:
         """Write MAP section."""
         if not self.map_settings:
             return
+        _reject_unknown("map_settings", "MAP", self.map_settings, {"DIMENSIONS", "Units"})
         f.write("\n[MAP]\n")
         if "DIMENSIONS" in self.map_settings:
             dims = self.map_settings["DIMENSIONS"]

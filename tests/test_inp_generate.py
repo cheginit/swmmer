@@ -350,6 +350,29 @@ def test_name_with_a_space_swmm_keeps_is_accepted(tmp_path: Path):
     assert name in gen.generate(tmp_path / "nbsp.inp").read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize(
+    ("section", "entries"),
+    [
+        ("dwf", {"J1": {"BaselineFlow": 42}}),
+        ("curves", {"C1": {"Type": "PUMP1", "X": [0], "Y-Values": [1]}}),
+        ("timeseries", {"TS1": {"Times": ["00:00"], "Value": [1]}}),
+        ("patterns", {"P1": {"Multiplier": [1.0]}}),
+        ("tags", {"J1": {"Tags": "x"}}),
+        ("map_settings", {"Unit": "Meters"}),
+    ],
+)
+def test_unknown_key_in_a_handwritten_section_raises(
+    tmp_path: Path, section: str, entries: dict[str, object]
+):
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"),
+        junctions={"J1": {}},
+        **{section: entries},
+    )
+    with pytest.raises(TypeError, match=f"{section} .*: unknown keys"):
+        gen.generate(tmp_path / "typo.inp")
+
+
 def test_key_read_in_another_branch_is_known():
     import swmmer.defaults as d
 
