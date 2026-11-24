@@ -426,6 +426,9 @@ class SWMMInputGenerator:
             curve_type = props.get("Type", "")
             x_values = props.get("X-Values", props.get("x_values", []))
             y_values = props.get("Y-Values", props.get("y_values", []))
+            if len(x_values) != len(y_values):
+                msg = f"curve {name!r}: {len(x_values)} X values but {len(y_values)} Y values"
+                raise ValueError(msg)
             for i, (x, y) in enumerate(zip(x_values, y_values)):
                 if i == 0:
                     f.write(f"{name:<16} {curve_type:<10} {x:<10} {y}\n")
@@ -451,6 +454,9 @@ class SWMMInputGenerator:
 
                 times = data.get("Times", data.get("times", []))
                 values = data.get("Values", data.get("values", []))
+                if len(times) != len(values):
+                    msg = f"timeseries {name!r}: {len(times)} times but {len(values)} values"
+                    raise ValueError(msg)
                 f.writelines(f"{name:<20} {_ts_cell(t):<10} {v}\n" for t, v in zip(times, values))
             elif isinstance(data, list):
                 for item in data:

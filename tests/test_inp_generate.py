@@ -383,6 +383,27 @@ def test_entry_without_its_element_raises(tmp_path: Path, section: str):
         gen.generate(tmp_path / "orphan.inp")
 
 
+@pytest.mark.parametrize(
+    ("section", "entries", "message"),
+    [
+        (
+            "curves",
+            {"C1": {"Type": "PUMP1", "X-Values": [0, 1], "Y-Values": [2]}},
+            "2 X values but 1",
+        ),
+        ("timeseries", {"TS1": {"Times": ["00:00"], "Values": [1, 99]}}, "1 times but 2 values"),
+    ],
+)
+def test_unequal_value_lists_raise(
+    tmp_path: Path, section: str, entries: dict[str, object], message: str
+):
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"), **{section: entries}
+    )
+    with pytest.raises(ValueError, match=message):
+        gen.generate(tmp_path / "unequal.inp")
+
+
 def test_key_read_in_another_branch_is_known():
     import swmmer.defaults as d
 
