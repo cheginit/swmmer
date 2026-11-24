@@ -317,6 +317,31 @@ def test_storage_surdepth_key_is_accepted():
     assert row.split()[8] == "2.5"
 
 
+def test_unknown_override_key_raises(tmp_path: Path):
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"),
+        junctions={"J1": {"MaxDepht": 2.0}},
+    )
+    with pytest.raises(TypeError, match=r"JunctionDefaults row 'J1': unknown override keys"):
+        gen.generate(tmp_path / "typo.inp")
+
+
+def test_key_read_in_another_branch_is_known():
+    import swmmer.defaults as d
+
+    row = d.RaingageDefaults().to_inp_row("RG1", source="TIMESERIES", filename="rain.dat")
+    assert row.split()[-1] == "RG1"
+
+
+def test_every_row_builder_checks_its_keys():
+    import swmmer.defaults as d
+
+    builders = [c for c in vars(d).values() if isinstance(c, type) and "to_inp_row" in vars(c)]
+    assert builders
+    assert {c.__name__ for c in builders} == set(d._keys_read_by_rows())
+    assert all(hasattr(c.to_inp_row, "__wrapped__") for c in builders)
+
+
 def test_tabular_storage_needs_a_curve_name():
     import swmmer.defaults as d
 

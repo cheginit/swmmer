@@ -6,7 +6,8 @@ including nodes, links, subcatchments, and other model components.
 Each dataclass provides:
 - Default values for all fields
 - columns(): Class method returning column names for the INP section header
-- to_inp_row(name, **overrides): Method to generate a formatted INP file row
+- to_inp_row(name, **overrides): Method to generate a formatted INP file row; an
+  override key the row does not read raises TypeError
 
 Every default is in SI units (m, m^2, mm, mm/hr, and the SI weir coefficient).
 ``SWMMInputGenerator`` converts them for models with US flow units.
@@ -14,12 +15,15 @@ Every default is in SI units (m, m^2, mm, mm/hr, and the SI weir coefficient).
 
 from __future__ import annotations
 
-__lazy_modules__ = ["collections.abc", "datetime", "numpy"]
+__lazy_modules__ = ["ast", "collections.abc", "datetime", "numpy", "pathlib"]
 
-from collections.abc import Sequence
+import ast
+import functools
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, get_args
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, cast, get_args
 
 import numpy as np
 
@@ -90,6 +94,53 @@ def _format_value(value: Any) -> str:
     if isinstance(value, float):
         return f"{value:g}"
     return str(value)
+
+
+@functools.cache
+def _keys_read_by_rows() -> dict[str, frozenset[str]]:
+    """Map each class to the override keys its ``to_inp_row`` reads, from this module's source.
+
+    The source is the one list of keys, including those read only in some branches.
+    """
+    # shortcut: without the .py source (a frozen app), unknown keys pass unchecked.
+    try:
+        tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    except OSError:
+        return {}
+    keys: dict[str, frozenset[str]] = {}
+    for cls in tree.body:
+        if not isinstance(cls, ast.ClassDef):
+            continue
+        for fn in cls.body:
+            if isinstance(fn, ast.FunctionDef) and fn.name == "to_inp_row":
+                keys[cls.name] = frozenset(
+                    key.value
+                    for call in ast.walk(fn)
+                    if isinstance(call, ast.Call)
+                    and isinstance(call.func, ast.Attribute)
+                    and call.func.attr == "get"
+                    and isinstance(call.func.value, ast.Name)
+                    and call.func.value.id == "overrides"
+                    and call.args
+                    and isinstance(key := call.args[0], ast.Constant)
+                    and isinstance(key.value, str)
+                )
+    return keys
+
+
+def _reject_unknown_keys[R: Callable[..., str]](row: R) -> R:
+    """Make ``row`` raise TypeError for an override key it never reads, as for a bad keyword."""
+    owner = row.__qualname__.split(".")[0]
+
+    @functools.wraps(row)
+    def checked(self: Any, *args: Any, **overrides: Any) -> str:
+        known = _keys_read_by_rows().get(owner)
+        if known is not None and (unknown := sorted(set(overrides) - known)):
+            msg = f"{owner} row {', '.join(map(repr, args))}: unknown override keys {unknown}"
+            raise TypeError(msg)
+        return row(self, *args, **overrides)
+
+    return cast("R", checked)
 
 
 def _parse_swmm_datetime(date_str: str, time_str: str) -> datetime:
@@ -393,6 +444,7 @@ class JunctionDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a junction."""
         data = {
@@ -441,6 +493,7 @@ class OutfallDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for an outfall."""
         data = {
@@ -512,6 +565,7 @@ class StorageDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a storage unit.
 
@@ -607,6 +661,7 @@ class ConduitDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a conduit."""
         inlet = overrides.get("InletNode", overrides.get("inlet_node", ""))
@@ -652,6 +707,7 @@ class PumpDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a pump."""
         inlet = overrides.get("InletNode", overrides.get("inlet_node", ""))
@@ -711,6 +767,7 @@ class OrificeDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for an orifice."""
         inlet = overrides.get("InletNode", overrides.get("inlet_node", ""))
@@ -791,6 +848,7 @@ class WeirDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a weir."""
         inlet = overrides.get("InletNode", overrides.get("inlet_node", ""))
@@ -844,6 +902,7 @@ class OutletDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for an outlet."""
         inlet = overrides.get("InletNode", overrides.get("inlet_node", ""))
@@ -902,6 +961,7 @@ class XSectionDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a cross-section."""
         data = {
@@ -947,6 +1007,7 @@ class LossDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for losses."""
         data = {
@@ -998,6 +1059,7 @@ class SubcatchmentDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a subcatchment."""
         raingage = overrides.get("Raingage", overrides.get("raingage", ""))
@@ -1058,6 +1120,7 @@ class SubareaDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a subarea."""
         data = {
@@ -1110,6 +1173,7 @@ class InfiltrationHortonDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for Horton infiltration."""
         data = {
@@ -1143,6 +1207,7 @@ class InfiltrationGreenAmptDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for Green-Ampt infiltration."""
         data = {
@@ -1173,6 +1238,7 @@ class InfiltrationCurveNumberDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for Curve Number infiltration."""
         data = {
@@ -1238,6 +1304,7 @@ class RaingageDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a rain gage.
 
@@ -1303,6 +1370,7 @@ class InflowDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for an inflow."""
         data = {
@@ -1365,6 +1433,7 @@ class PollutantDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a pollutant."""
         data = {
@@ -1415,6 +1484,7 @@ class LanduseDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a land use."""
         data = {
@@ -1461,6 +1531,7 @@ class BuildupDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, landuse: str, pollutant: str, **overrides: Any) -> str:
         """Generate INP file row for buildup."""
         data = {
@@ -1504,6 +1575,7 @@ class WashoffDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, landuse: str, pollutant: str, **overrides: Any) -> str:
         """Generate INP file row for washoff."""
         data = {
@@ -1567,6 +1639,7 @@ class AquiferDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for an aquifer."""
         data = {
@@ -1638,6 +1711,7 @@ class GroundwaterDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for groundwater."""
         data = {
@@ -1684,6 +1758,7 @@ class CoordinateDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for coordinates."""
         x = overrides.get("X", overrides.get("x", self.x))
