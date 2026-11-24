@@ -404,6 +404,17 @@ def test_unequal_value_lists_raise(
         gen.generate(tmp_path / "unequal.inp")
 
 
+def test_value_lists_may_be_iterators(tmp_path: Path):
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"),
+        curves={"C1": {"Type": "PUMP1", "X-Values": iter([0, 1]), "Y-Values": iter([1, 2])}},
+        timeseries={"TS1": {"Times": iter(["00:00", "01:00"]), "Values": iter([1, 2])}},
+    )
+    lines = gen.generate(tmp_path / "iter.inp").read_text().splitlines()
+    assert sum(line.startswith("C1 ") for line in lines) == 2
+    assert sum(line.startswith("TS1 ") for line in lines) == 2
+
+
 def test_key_read_in_another_branch_is_known():
     import swmmer.defaults as d
 

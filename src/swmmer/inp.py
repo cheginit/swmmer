@@ -424,8 +424,8 @@ class SWMMInputGenerator:
                 "curves", name, props, {"Type", "X-Values", "x_values", "Y-Values", "y_values"}
             )
             curve_type = props.get("Type", "")
-            x_values = props.get("X-Values", props.get("x_values", []))
-            y_values = props.get("Y-Values", props.get("y_values", []))
+            x_values = list(props.get("X-Values", props.get("x_values", [])))
+            y_values = list(props.get("Y-Values", props.get("y_values", [])))
             if len(x_values) != len(y_values):
                 msg = f"curve {name!r}: {len(x_values)} X values but {len(y_values)} Y values"
                 raise ValueError(msg)
@@ -452,8 +452,8 @@ class SWMMInputGenerator:
                     f.write(f'{name:<16} FILE "{filename}"\n')
                     continue
 
-                times = data.get("Times", data.get("times", []))
-                values = data.get("Values", data.get("values", []))
+                times = list(data.get("Times", data.get("times", [])))
+                values = list(data.get("Values", data.get("values", [])))
                 if len(times) != len(values):
                     msg = f"timeseries {name!r}: {len(times)} times but {len(values)} values"
                     raise ValueError(msg)
