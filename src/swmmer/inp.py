@@ -651,6 +651,9 @@ class SWMMInputGenerator:
             names = getattr(self, section.name)
             if section.name == "map_settings" or not isinstance(names, dict):
                 continue
+            if section.name in {"coverages", "loadings", "buildup", "washoff"}:
+                # Their inner keys name land uses or pollutants.
+                names = [*names, *(key for inner in names.values() for key in inner)]
             # SWMM's token separators (SEPSTR in consts.h).
             bad = [n for n in names if not str(n) or any(c in " \t\n\r" for c in str(n))]
             if bad:

@@ -340,6 +340,26 @@ def test_name_swmm_would_split_raises(tmp_path: Path, section: str, name: str):
     assert not (tmp_path / "bad.inp").exists()
 
 
+@pytest.mark.parametrize(
+    ("section", "entries"),
+    [
+        ("coverages", {"S1": {"LU 25 OTHER": 75}}),
+        ("loadings", {"S1": {"T SS": 1}}),
+        ("buildup", {"LU": {"T SS": {}}}),
+        ("washoff", {"LU": {"T SS": {}}}),
+    ],
+)
+def test_nested_name_swmm_would_split_raises(
+    tmp_path: Path, section: str, entries: dict[str, object]
+):
+    """A split land use name in a coverage would add a second land use assignment."""
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"), **{section: entries}
+    )
+    with pytest.raises(ValueError, match=f"{section} names must be non-empty"):
+        gen.generate(tmp_path / "bad.inp")
+
+
 def test_name_with_a_space_swmm_keeps_is_accepted(tmp_path: Path):
     """SWMM splits only on space, tab, and line breaks, so a no-break space stays in the name."""
     name = "J" + chr(0xA0) + "1"
