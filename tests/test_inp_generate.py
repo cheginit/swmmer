@@ -361,6 +361,15 @@ def test_nested_name_swmm_would_split_raises(
         gen.generate(tmp_path / "bad.inp")
 
 
+def test_padded_nested_reference_is_accepted(tmp_path: Path):
+    """Padding around a referenced land use still names it as one field."""
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"),
+        coverages={"S1": {" LU ": 75}},
+    )
+    assert gen.generate(tmp_path / "padded.inp").exists()
+
+
 def test_name_with_a_space_swmm_keeps_is_accepted(tmp_path: Path):
     """SWMM splits only on space, tab, and line breaks, so a no-break space stays in the name."""
     name = "J" + chr(0xA0) + "1"
