@@ -340,6 +340,16 @@ def test_name_swmm_would_split_raises(tmp_path: Path, section: str, name: str):
     assert not (tmp_path / "bad.inp").exists()
 
 
+def test_name_with_a_space_swmm_keeps_is_accepted(tmp_path: Path):
+    """SWMM splits only on space, tab, and line breaks, so a no-break space stays in the name."""
+    name = "J" + chr(0xA0) + "1"
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"),
+        junctions={name: {}},
+    )
+    assert name in gen.generate(tmp_path / "nbsp.inp").read_text(encoding="utf-8")
+
+
 def test_key_read_in_another_branch_is_known():
     import swmmer.defaults as d
 

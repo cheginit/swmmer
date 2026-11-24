@@ -616,9 +616,13 @@ class SWMMInputGenerator:
             names = getattr(self, section.name)
             if section.name == "map_settings" or not isinstance(names, dict):
                 continue
-            bad = [name for name in names if str(name).split() != [str(name)]]
+            # SWMM's token separators (SEPSTR in consts.h).
+            bad = [n for n in names if not str(n) or any(c in " \t\n\r" for c in str(n))]
             if bad:
-                msg = f"{section.name} names must be non-empty and contain no whitespace: {bad}"
+                msg = (
+                    f"{section.name} names must be non-empty and contain no space, tab,"
+                    f" or line break: {bad}"
+                )
                 raise ValueError(msg)
 
     def generate(self, filepath: str | Path) -> Path:
