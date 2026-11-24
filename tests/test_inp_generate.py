@@ -326,6 +326,20 @@ def test_unknown_override_key_raises(tmp_path: Path):
         gen.generate(tmp_path / "typo.inp")
 
 
+@pytest.mark.parametrize(
+    ("section", "name"),
+    [("junctions", "J 1"), ("junctions", "J\t1"), ("junctions", ""), ("timeseries", "TS 1")],
+)
+def test_name_swmm_would_split_raises(tmp_path: Path, section: str, name: str):
+    """SWMM splits fields on whitespace, so such a name would shift every later column."""
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"), **{section: {name: {}}}
+    )
+    with pytest.raises(ValueError, match=f"{section} names must be non-empty"):
+        gen.generate(tmp_path / "bad.inp")
+    assert not (tmp_path / "bad.inp").exists()
+
+
 def test_key_read_in_another_branch_is_known():
     import swmmer.defaults as d
 

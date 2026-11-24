@@ -8,7 +8,7 @@ from __future__ import annotations
 
 __lazy_modules__ = ["datetime", "pathlib", "swmmer._paths", "swmmer.defaults"]
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from datetime import date, datetime, time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -610,6 +610,17 @@ class SWMMInputGenerator:
         if "Units" in self.map_settings:
             f.write(f"Units      {self.map_settings['Units']}\n")
 
+    def _check_names(self) -> None:
+        """Raise for a name SWMM would not read as one field."""
+        for section in fields(self):
+            names = getattr(self, section.name)
+            if section.name == "map_settings" or not isinstance(names, dict):
+                continue
+            bad = [name for name in names if str(name).split() != [str(name)]]
+            if bad:
+                msg = f"{section.name} names must be non-empty and contain no whitespace: {bad}"
+                raise ValueError(msg)
+
     def generate(self, filepath: str | Path) -> Path:
         """Generate a SWMM input file.
 
@@ -629,8 +640,11 @@ class SWMMInputGenerator:
             If ``filepath`` is an existing directory.
         OSError
             If the parent directory cannot be created.
+        ValueError
+            If an element name is empty or contains whitespace.
 
         """
+        self._check_names()
         filepath = prepare_output_file(filepath, what="INP file")
 
         with filepath.open("w", encoding="utf-8") as f:
