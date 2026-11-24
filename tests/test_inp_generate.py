@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -504,3 +505,32 @@ def test_pump_curve_id_zero_is_kept(key):
     row = PumpDefaults().to_inp_row("P1", inlet_node="J1", outlet_node="O1", **{key: 0})
     assert row.split()[3] == "0"
     assert PumpDefaults().to_inp_row("P1", inlet_node="J1", outlet_node="O1").split()[3] == "*"
+
+
+def test_failed_generate_keeps_the_existing_file(tmp_path: Path):
+    target = tmp_path / "model.inp"
+    target.write_text("previous model\n")
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"),
+        junctions={"J1": {}},
+        dwf={"J1": {"BaselineFlow": 1}},
+    )
+    with pytest.raises(TypeError, match="unknown keys"):
+        gen.generate(target)
+    assert target.read_text() == "previous model\n"
+    assert [p.name for p in tmp_path.iterdir()] == ["model.inp"]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes and symlinks")
+def test_generate_writes_through_an_existing_link_and_keeps_its_mode(tmp_path: Path):
+    real = tmp_path / "real.inp"
+    real.write_text("previous model\n")
+    real.chmod(0o600)
+    link = tmp_path / "model.inp"
+    link.symlink_to(real)
+    SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000")
+    ).generate(link)
+    assert link.is_symlink()
+    assert "[OPTIONS]" in real.read_text()
+    assert real.stat().st_mode & 0o777 == 0o600

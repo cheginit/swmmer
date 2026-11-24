@@ -6,10 +6,11 @@ with default values for any sections not specified.
 
 from __future__ import annotations
 
-__lazy_modules__ = ["datetime", "pathlib", "swmmer._paths", "swmmer.defaults"]
+__lazy_modules__ = ["datetime", "io", "pathlib", "swmmer._paths", "swmmer.defaults"]
 
 from dataclasses import dataclass, field, fields
 from datetime import date, datetime, time
+from io import StringIO
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -46,7 +47,7 @@ from swmmer.defaults import (
 )
 
 if TYPE_CHECKING:
-    from io import TextIOWrapper
+    from typing import TextIO
 
     from .defaults import InfiltrationType
 
@@ -69,9 +70,7 @@ def _ts_cell(value: Any) -> str:
     return str(value)
 
 
-def _write_section_header(
-    f: TextIOWrapper, section_name: str, columns: list[str] | None = None
-) -> None:
+def _write_section_header(f: TextIO, section_name: str, columns: list[str] | None = None) -> None:
     """Write a section header with optional column names."""
     f.write(f"\n[{section_name}]\n")
     if columns:
@@ -181,32 +180,32 @@ class SWMMInputGenerator:
             return defaults_in_flow_units(InfiltrationCurveNumberDefaults, units)
         return defaults_in_flow_units(InfiltrationHortonDefaults, units)
 
-    def _write_title(self, f: TextIOWrapper) -> None:
+    def _write_title(self, f: TextIO) -> None:
         """Write TITLE section."""
         f.write("[TITLE]\n")
         f.write(";;Project Title/Notes\n")
         f.write(f"{self.title}\n")
 
-    def _write_options(self, f: TextIOWrapper) -> None:
+    def _write_options(self, f: TextIO) -> None:
         """Write OPTIONS section."""
         f.write("\n[OPTIONS]\n")
         f.write(";;Option             Value\n")
         f.write(self._get_options().to_inp_section() + "\n")
 
-    def _write_evaporation(self, f: TextIOWrapper) -> None:
+    def _write_evaporation(self, f: TextIO) -> None:
         """Write EVAPORATION section."""
         f.write("\n[EVAPORATION]\n")
         f.write(";;Data Source    Parameters\n")
         f.write(";;-------------- ----------------\n")
         f.write(self._get_evaporation().to_inp_section() + "\n")
 
-    def _write_report(self, f: TextIOWrapper) -> None:
+    def _write_report(self, f: TextIO) -> None:
         """Write REPORT section."""
         f.write("\n[REPORT]\n")
         f.write(";;Reporting Options\n")
         f.write(self._get_report().to_inp_section() + "\n")
 
-    def _write_raingages(self, f: TextIOWrapper) -> None:
+    def _write_raingages(self, f: TextIO) -> None:
         """Write RAINGAGES section."""
         if not self.raingages:
             return
@@ -216,7 +215,7 @@ class SWMMInputGenerator:
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.raingages.items()
         )
 
-    def _write_subcatchments(self, f: TextIOWrapper) -> None:
+    def _write_subcatchments(self, f: TextIO) -> None:
         """Write SUBCATCHMENTS section."""
         if not self.subcatchments:
             return
@@ -226,7 +225,7 @@ class SWMMInputGenerator:
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.subcatchments.items()
         )
 
-    def _write_subareas(self, f: TextIOWrapper) -> None:
+    def _write_subareas(self, f: TextIO) -> None:
         """Write SUBAREAS section."""
         if not self.subcatchments:
             return
@@ -236,7 +235,7 @@ class SWMMInputGenerator:
             props = self.subareas.get(name, {})
             f.write(defaults.to_inp_row(name, **props) + "\n")
 
-    def _write_infiltration(self, f: TextIOWrapper) -> None:
+    def _write_infiltration(self, f: TextIO) -> None:
         """Write INFILTRATION section."""
         if not self.subcatchments:
             return
@@ -246,7 +245,7 @@ class SWMMInputGenerator:
             props = self.infiltration.get(name, {})
             f.write(defaults.to_inp_row(name, **props) + "\n")
 
-    def _write_junctions(self, f: TextIOWrapper) -> None:
+    def _write_junctions(self, f: TextIO) -> None:
         """Write JUNCTIONS section."""
         if not self.junctions:
             return
@@ -256,7 +255,7 @@ class SWMMInputGenerator:
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.junctions.items()
         )
 
-    def _write_outfalls(self, f: TextIOWrapper) -> None:
+    def _write_outfalls(self, f: TextIO) -> None:
         """Write OUTFALLS section."""
         if not self.outfalls:
             return
@@ -266,7 +265,7 @@ class SWMMInputGenerator:
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.outfalls.items()
         )
 
-    def _write_storage(self, f: TextIOWrapper) -> None:
+    def _write_storage(self, f: TextIO) -> None:
         """Write STORAGE section."""
         if not self.storage:
             return
@@ -287,7 +286,7 @@ class SWMMInputGenerator:
         given = {k.lower().replace("_", "") for k in props}
         return {k: "*" for k in fields if k.replace("_", "") not in given}
 
-    def _write_conduits(self, f: TextIOWrapper) -> None:
+    def _write_conduits(self, f: TextIO) -> None:
         """Write CONDUITS section."""
         if not self.conduits:
             return
@@ -302,7 +301,7 @@ class SWMMInputGenerator:
             for name, props in self.conduits.items()
         )
 
-    def _write_pumps(self, f: TextIOWrapper) -> None:
+    def _write_pumps(self, f: TextIO) -> None:
         """Write PUMPS section."""
         if not self.pumps:
             return
@@ -312,7 +311,7 @@ class SWMMInputGenerator:
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.pumps.items()
         )
 
-    def _write_orifices(self, f: TextIOWrapper) -> None:
+    def _write_orifices(self, f: TextIO) -> None:
         """Write ORIFICES section."""
         if not self.orifices:
             return
@@ -323,7 +322,7 @@ class SWMMInputGenerator:
             for name, props in self.orifices.items()
         )
 
-    def _write_weirs(self, f: TextIOWrapper) -> None:
+    def _write_weirs(self, f: TextIO) -> None:
         """Write WEIRS section."""
         if not self.weirs:
             return
@@ -334,7 +333,7 @@ class SWMMInputGenerator:
             for name, props in self.weirs.items()
         )
 
-    def _write_outlets(self, f: TextIOWrapper) -> None:
+    def _write_outlets(self, f: TextIO) -> None:
         """Write OUTLETS section."""
         if not self.outlets:
             return
@@ -364,7 +363,7 @@ class SWMMInputGenerator:
             }
         return {"shape": "RECT_OPEN", "geom1": h, "geom2": width}
 
-    def _write_xsections(self, f: TextIOWrapper) -> None:
+    def _write_xsections(self, f: TextIO) -> None:
         """Write XSECTIONS section."""
         # Insertion order, so the same model always writes the same file.
         all_links = dict.fromkeys([*self.conduits, *self.weirs, *self.orifices])
@@ -380,7 +379,7 @@ class SWMMInputGenerator:
                 props = self._weir_xsection(link, weir_defaults)
             f.write(defaults.to_inp_row(link, **(props or {})) + "\n")
 
-    def _write_losses(self, f: TextIOWrapper) -> None:
+    def _write_losses(self, f: TextIO) -> None:
         """Write LOSSES section."""
         if not self.losses:
             return
@@ -390,7 +389,7 @@ class SWMMInputGenerator:
             defaults.to_inp_row(link, **props) + "\n" for link, props in self.losses.items()
         )
 
-    def _write_inflows(self, f: TextIOWrapper) -> None:
+    def _write_inflows(self, f: TextIO) -> None:
         """Write INFLOWS section."""
         if not self.inflows:
             return
@@ -400,7 +399,7 @@ class SWMMInputGenerator:
             defaults.to_inp_row(node, **props) + "\n" for node, props in self.inflows.items()
         )
 
-    def _write_dwf(self, f: TextIOWrapper) -> None:
+    def _write_dwf(self, f: TextIO) -> None:
         """Write DWF section."""
         if not self.dwf:
             return
@@ -413,7 +412,7 @@ class SWMMInputGenerator:
             patterns = props.get("Patterns", "")
             f.write(f"{node:<16} {constituent:<16} {baseline:<10} {patterns}".rstrip() + "\n")
 
-    def _write_curves(self, f: TextIOWrapper) -> None:
+    def _write_curves(self, f: TextIO) -> None:
         """Write CURVES section."""
         if not self.curves:
             return
@@ -435,7 +434,7 @@ class SWMMInputGenerator:
                 else:
                     f.write(f"{name:<16} {'':<10} {x:<10} {y}\n")
 
-    def _write_timeseries(self, f: TextIOWrapper) -> None:
+    def _write_timeseries(self, f: TextIO) -> None:
         """Write TIMESERIES section."""
         if not self.timeseries:
             return
@@ -467,7 +466,7 @@ class SWMMInputGenerator:
                         d, t, v = item
                         f.write(f"{name:<20} {_ts_cell(d):<10} {_ts_cell(t):<10} {v}\n")
 
-    def _write_patterns(self, f: TextIOWrapper) -> None:
+    def _write_patterns(self, f: TextIO) -> None:
         """Write PATTERNS section."""
         if not self.patterns:
             return
@@ -484,7 +483,7 @@ class SWMMInputGenerator:
                     mult_str = "  ".join(str(m) for m in multipliers[i : i + 6])
                     f.write(f"{name:<16} {'':<10} {mult_str}".rstrip() + "\n")
 
-    def _write_coordinates(self, f: TextIOWrapper) -> None:
+    def _write_coordinates(self, f: TextIO) -> None:
         """Write COORDINATES section."""
         if not self.coordinates:
             return
@@ -494,7 +493,7 @@ class SWMMInputGenerator:
             defaults.to_inp_row(name, **coords) + "\n" for name, coords in self.coordinates.items()
         )
 
-    def _write_vertices(self, f: TextIOWrapper) -> None:
+    def _write_vertices(self, f: TextIO) -> None:
         """Write VERTICES section."""
         if not self.vertices:
             return
@@ -503,7 +502,7 @@ class SWMMInputGenerator:
         for link, vertex_list in self.vertices.items():
             f.writelines(defaults.to_inp_row(link, X=x, Y=y) + "\n" for x, y in vertex_list)
 
-    def _write_polygons(self, f: TextIOWrapper) -> None:
+    def _write_polygons(self, f: TextIO) -> None:
         """Write Polygons section."""
         if not self.polygons:
             return
@@ -512,7 +511,7 @@ class SWMMInputGenerator:
         for name, vertex_list in self.polygons.items():
             f.writelines(defaults.to_inp_row(name, X=x, Y=y) + "\n" for x, y in vertex_list)
 
-    def _write_tags(self, f: TextIOWrapper) -> None:
+    def _write_tags(self, f: TextIO) -> None:
         """Write TAGS section."""
         if not self.tags:
             return
@@ -523,7 +522,7 @@ class SWMMInputGenerator:
             tag = props.get("Tag", "")
             f.write(f"{elem_type:<10} {name:<16} {tag}".rstrip() + "\n")
 
-    def _write_controls(self, f: TextIOWrapper) -> None:
+    def _write_controls(self, f: TextIO) -> None:
         """Write CONTROLS section."""
         if not self.controls:
             return
@@ -532,7 +531,7 @@ class SWMMInputGenerator:
         if not self.controls.endswith("\n"):
             f.write("\n")
 
-    def _write_pollutants(self, f: TextIOWrapper) -> None:
+    def _write_pollutants(self, f: TextIO) -> None:
         """Write POLLUTANTS section."""
         if not self.pollutants:
             return
@@ -542,7 +541,7 @@ class SWMMInputGenerator:
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.pollutants.items()
         )
 
-    def _write_landuses(self, f: TextIOWrapper) -> None:
+    def _write_landuses(self, f: TextIO) -> None:
         """Write LANDUSES section."""
         if not self.landuses:
             return
@@ -552,7 +551,7 @@ class SWMMInputGenerator:
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.landuses.items()
         )
 
-    def _write_coverages(self, f: TextIOWrapper) -> None:
+    def _write_coverages(self, f: TextIO) -> None:
         """Write COVERAGES section."""
         if not self.coverages:
             return
@@ -564,7 +563,7 @@ class SWMMInputGenerator:
                 for landuse, percent in landuse_dict.items()
             )
 
-    def _write_loadings(self, f: TextIOWrapper) -> None:
+    def _write_loadings(self, f: TextIO) -> None:
         """Write LOADINGS section."""
         if not self.loadings:
             return
@@ -576,7 +575,7 @@ class SWMMInputGenerator:
                 for pollutant, loading in pollutant_dict.items()
             )
 
-    def _write_buildup(self, f: TextIOWrapper) -> None:
+    def _write_buildup(self, f: TextIO) -> None:
         """Write BUILDUP section."""
         if not self.buildup:
             return
@@ -588,7 +587,7 @@ class SWMMInputGenerator:
                 for pollutant, props in pollutant_dict.items()
             )
 
-    def _write_washoff(self, f: TextIOWrapper) -> None:
+    def _write_washoff(self, f: TextIO) -> None:
         """Write WASHOFF section."""
         if not self.washoff:
             return
@@ -600,7 +599,7 @@ class SWMMInputGenerator:
                 for pollutant, props in pollutant_dict.items()
             )
 
-    def _write_aquifers(self, f: TextIOWrapper) -> None:
+    def _write_aquifers(self, f: TextIO) -> None:
         """Write AQUIFERS section."""
         if not self.aquifers:
             return
@@ -610,7 +609,7 @@ class SWMMInputGenerator:
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.aquifers.items()
         )
 
-    def _write_groundwater(self, f: TextIOWrapper) -> None:
+    def _write_groundwater(self, f: TextIO) -> None:
         """Write GROUNDWATER section."""
         if not self.groundwater:
             return
@@ -621,7 +620,7 @@ class SWMMInputGenerator:
             for subcatch, props in self.groundwater.items()
         )
 
-    def _write_map(self, f: TextIOWrapper) -> None:
+    def _write_map(self, f: TextIO) -> None:
         """Write MAP section."""
         if not self.map_settings:
             return
@@ -691,43 +690,44 @@ class SWMMInputGenerator:
         self._check_parents()
         filepath = prepare_output_file(filepath, what="INP file")
 
-        with filepath.open("w", encoding="utf-8") as f:
-            self._write_title(f)
-            self._write_options(f)
-            self._write_evaporation(f)
-            self._write_report(f)
-            self._write_raingages(f)
-            self._write_subcatchments(f)
-            self._write_subareas(f)
-            self._write_infiltration(f)
-            self._write_junctions(f)
-            self._write_outfalls(f)
-            self._write_storage(f)
-            self._write_conduits(f)
-            self._write_pumps(f)
-            self._write_orifices(f)
-            self._write_weirs(f)
-            self._write_outlets(f)
-            self._write_xsections(f)
-            self._write_losses(f)
-            self._write_inflows(f)
-            self._write_dwf(f)
-            self._write_curves(f)
-            self._write_timeseries(f)
-            self._write_patterns(f)
-            self._write_pollutants(f)
-            self._write_landuses(f)
-            self._write_coverages(f)
-            self._write_loadings(f)
-            self._write_buildup(f)
-            self._write_washoff(f)
-            self._write_aquifers(f)
-            self._write_groundwater(f)
-            self._write_controls(f)
-            self._write_tags(f)
-            self._write_map(f)
-            self._write_coordinates(f)
-            self._write_vertices(f)
-            self._write_polygons(f)
-
+        # Rendered in memory first, so an error leaves an existing file as it was.
+        f = StringIO()
+        self._write_title(f)
+        self._write_options(f)
+        self._write_evaporation(f)
+        self._write_report(f)
+        self._write_raingages(f)
+        self._write_subcatchments(f)
+        self._write_subareas(f)
+        self._write_infiltration(f)
+        self._write_junctions(f)
+        self._write_outfalls(f)
+        self._write_storage(f)
+        self._write_conduits(f)
+        self._write_pumps(f)
+        self._write_orifices(f)
+        self._write_weirs(f)
+        self._write_outlets(f)
+        self._write_xsections(f)
+        self._write_losses(f)
+        self._write_inflows(f)
+        self._write_dwf(f)
+        self._write_curves(f)
+        self._write_timeseries(f)
+        self._write_patterns(f)
+        self._write_pollutants(f)
+        self._write_landuses(f)
+        self._write_coverages(f)
+        self._write_loadings(f)
+        self._write_buildup(f)
+        self._write_washoff(f)
+        self._write_aquifers(f)
+        self._write_groundwater(f)
+        self._write_controls(f)
+        self._write_tags(f)
+        self._write_map(f)
+        self._write_coordinates(f)
+        self._write_vertices(f)
+        self._write_polygons(f)
+        filepath.write_text(f.getvalue(), encoding="utf-8")
         return filepath
