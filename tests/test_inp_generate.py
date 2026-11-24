@@ -404,6 +404,21 @@ def test_entry_without_its_element_raises(tmp_path: Path, section: str):
         gen.generate(tmp_path / "orphan.inp")
 
 
+@pytest.mark.parametrize("section", ["pumps", "outlets"])
+def test_xsection_of_a_pump_or_outlet_raises(tmp_path: Path, section: str):
+    """SWMM gives these links no cross-section, so the entry would be dropped."""
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"),
+        junctions={"J1": {}, "J2": {}},
+        xsections={"L1": {}},
+        **{section: {"L1": {"InletNode": "J1", "OutletNode": "J2"}}},
+    )
+    with pytest.raises(
+        ValueError, match=r"name pumps or outlets, which have no cross-section: \['L1'\]"
+    ):
+        gen.generate(tmp_path / "link.inp")
+
+
 @pytest.mark.parametrize(
     ("section", "entries", "message"),
     [

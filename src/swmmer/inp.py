@@ -634,7 +634,12 @@ class SWMMInputGenerator:
 
     def _check_parents(self) -> None:
         """Raise for an entry whose element is missing, since its section would drop it."""
-        links = {*self.conduits, *self.weirs, *self.orifices}
+        if no_shape := [name for name in self.xsections if name in {*self.pumps, *self.outlets}]:
+            msg = (
+                f"xsections entries name pumps or outlets, which have no cross-section: {no_shape}"
+            )
+            raise ValueError(msg)
+        links = {*self.conduits, *self.orifices, *self.weirs}
         for section, entries, parents in (
             ("subareas", self.subareas, self.subcatchments),
             ("infiltration", self.infiltration, self.subcatchments),
