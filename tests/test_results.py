@@ -86,7 +86,7 @@ def test_to_xarray_system_and_subcatchment(res: SWMMResults):
 
 
 def test_failed_open_does_not_double_free():
-    inp = Path(__file__).parent.parent / "docs" / "examples" / "data" / "example1.inp"
+    inp = Path(__file__).parent / "data" / "swmmer" / "test_example1.inp"
     code = (
         "import sys\n"
         "from swmmer import SWMMResults\n"

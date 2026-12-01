@@ -11,7 +11,7 @@ import pytest
 
 from swmmer import LinkAttr, NodeAttr, SWMMResults, SystemAttr, find_engine, run, run_swmm
 
-_EXAMPLE1 = Path(__file__).parents[1] / "docs" / "examples" / "data" / "example1.inp"
+_EXAMPLE1 = Path(__file__).parent / "data" / "swmmer" / "test_example1.inp"
 
 
 @pytest.fixture
