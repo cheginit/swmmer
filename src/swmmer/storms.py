@@ -111,12 +111,49 @@ class Hyetograph:
         last value is ``0.0`` so rainfall stops cleanly.
     gage : int
         Rain-gage id written to the ``.dat`` (default ``1``).
+    rain_units : {"MM", "IN"}
+        Depth unit of ``intensity`` (per hour).
 
     """
 
     times: list[datetime]
     intensity: NDArray[np.float64]
     gage: int = 1
+    rain_units: Literal["IN", "MM"] = "MM"
+
+    def raingage_props(self, filename: str | Path) -> dict[str, str]:
+        """Return the ``raingages`` entry that reads the ``.dat`` from :func:`write_rain_dat`.
+
+        Parameters
+        ----------
+        filename : str or Path
+            Path of the written ``.dat`` file.
+
+        Returns
+        -------
+        dict
+            INTENSITY format, the interval of this hyetograph, FILE source, the
+            file, the station id, and the rain units.
+
+        Raises
+        ------
+        ValueError
+            If the time step is not a whole number of minutes.
+
+        """
+        seconds = (self.times[1] - self.times[0]).total_seconds()
+        if seconds % 60:
+            msg = f"time step must be a whole number of minutes, got {seconds} s"
+            raise ValueError(msg)
+        minutes = int(seconds // 60)
+        return {
+            "format": "INTENSITY",
+            "interval": f"{minutes // 60}:{minutes % 60:02d}",
+            "source": "FILE",
+            "filename": str(filename),
+            "station_id": str(self.gage),
+            "rain_units": self.rain_units,
+        }
 
 
 def _coerce_start(start: str | datetime | None) -> datetime:
@@ -154,7 +191,11 @@ def duration_hours(duration: str) -> float:
 
     """
     value, _, unit = duration.partition("-")
-    hours = float(value)
+    try:
+        hours = float(value)
+    except ValueError:
+        msg = f"Unrecognized duration label: {duration!r}"
+        raise ValueError(msg) from None
     if unit.startswith("min"):
         return hours / 60.0
     if unit.startswith(("hr", "hour")):
@@ -219,6 +260,9 @@ def build_nrcs_hyetograph(
     start_dt = _coerce_start(start)
     dur_h = duration_hours(duration)
     dur_min = dur_h * 60.0
+    if int(dt_min) != dt_min:
+        msg = f"dt_min must be a whole number of minutes, got {dt_min!r}"
+        raise ValueError(msg)
     if dt_min <= 0 or not float(dur_min / dt_min).is_integer():
         msg = (
             f"timestep_min ({dt_min}) must be a positive divisor of the storm duration "
@@ -248,7 +292,7 @@ def build_nrcs_hyetograph(
     # One row per interval start, plus a trailing zero at the storm end.
     times = [start_dt + timedelta(minutes=dt_min * i) for i in range(n + 1)]
     values = np.concatenate([intensity, [0.0]]).astype(np.float64)
-    return Hyetograph(times=times, intensity=values)
+    return Hyetograph(times=times, intensity=values, rain_units=rain_dat_unit)
 
 
 def write_rain_dat(hyeto: Hyetograph, path: str | Path, *, comment: str = "") -> Path:
@@ -268,6 +312,11 @@ def write_rain_dat(hyeto: Hyetograph, path: str | Path, *, comment: str = "") ->
     Path
         The written file path.
 
+    Notes
+    -----
+    The file holds intensities.  Build its gage with ``Hyetograph.raingage_props``;
+    the ``raingages`` default format (VOLUME) would read the values as depths.
+
     Raises
     ------
     IsADirectoryError
@@ -279,7 +328,7 @@ def write_rain_dat(hyeto: Hyetograph, path: str | Path, *, comment: str = "") ->
     path = prepare_output_file(path, what="rain .dat file")
     lines = [f";{comment}"] if comment else []
     lines.extend(
-        f"{hyeto.gage}   {t:%Y %m %d %H %M}    {v:.4f}"
+        f"{hyeto.gage}   {t:%Y %m %d %H %M}    {v:.6f}"
         for t, v in zip(hyeto.times, hyeto.intensity.tolist(), strict=True)
     )
     path.write_text("\n".join(lines) + "\n")

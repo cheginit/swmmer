@@ -6,20 +6,34 @@ including nodes, links, subcatchments, and other model components.
 Each dataclass provides:
 - Default values for all fields
 - columns(): Class method returning column names for the INP section header
-- to_inp_row(name, **overrides): Method to generate a formatted INP file row
+- to_inp_row(name, **overrides): Method to generate a formatted INP file row; an
+  override key the row does not read raises TypeError
+
+Every default is in SI units (m, m^2, mm, mm/hr, and the SI weir coefficient).
+``SWMMInputGenerator`` converts them for models with US flow units.
 """
 
 from __future__ import annotations
 
-__lazy_modules__ = ["collections", "collections.abc", "datetime"]
+__lazy_modules__ = ["ast", "collections.abc", "datetime", "inspect", "numpy", "pathlib"]
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+import ast
+import functools
+import inspect
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from typing import Any, ClassVar, Literal, Self, get_args
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, cast, get_args
+
+import numpy as np
+
+if TYPE_CHECKING:
+    from _typeshed import DataclassInstance
 
 # Type aliases for SWMM options
 FlowUnits = Literal["CFS", "GPM", "MGD", "CMS", "LPS", "MLD"]
+_US_FLOW_UNITS = frozenset(("CFS", "GPM", "MGD"))
 InfiltrationType = Literal[
     "HORTON", "MODIFIED_HORTON", "GREEN_AMPT", "MODIFIED_GREEN_AMPT", "CURVE_NUMBER"
 ]
@@ -76,11 +90,65 @@ def _format_value(value: Any) -> str:
     """Format a value for INP file output."""
     if value is None or value == "":
         return ""
-    if isinstance(value, bool):
+    if isinstance(value, (bool, np.bool_)):
         return "YES" if value else "NO"
     if isinstance(value, float):
         return f"{value:g}"
     return str(value)
+
+
+@functools.cache
+def _keys_read_by_rows() -> dict[str, frozenset[str]]:
+    """Map each class to the override keys its ``to_inp_row`` reads, from this module's source.
+
+    The source is the one list of keys, including those read only in some branches.
+    """
+    # shortcut: without the .py source (a frozen app), unknown keys pass unchecked.
+    try:
+        tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    except OSError:
+        return {}
+    keys: dict[str, frozenset[str]] = {}
+    for cls in tree.body:
+        if not isinstance(cls, ast.ClassDef):
+            continue
+        for fn in cls.body:
+            if isinstance(fn, ast.FunctionDef) and fn.name == "to_inp_row":
+                keys[cls.name] = frozenset(
+                    key.value
+                    for call in ast.walk(fn)
+                    if isinstance(call, ast.Call)
+                    and isinstance(call.func, ast.Attribute)
+                    and call.func.attr == "get"
+                    and isinstance(call.func.value, ast.Name)
+                    and call.func.value.id == "overrides"
+                    and call.args
+                    and isinstance(key := call.args[0], ast.Constant)
+                    and isinstance(key.value, str)
+                )
+    return keys
+
+
+def _reject_unknown_keys[R: Callable[..., str]](row: R) -> R:
+    """Make ``row`` raise TypeError for an override key it never reads, as for a bad keyword."""
+    owner = row.__qualname__.split(".")[0]
+    # The row's own arguments after self, which a caller may also pass by keyword.
+    formal = [
+        p.name
+        for p in inspect.signature(row).parameters.values()
+        if p.kind is p.POSITIONAL_OR_KEYWORD
+    ][1:]
+
+    @functools.wraps(row)
+    def checked(self: Any, *args: Any, **overrides: Any) -> str:
+        known = _keys_read_by_rows().get(owner)
+        if known is not None and (unknown := sorted(set(overrides) - known - set(formal))):
+            ids = [*args, *(overrides[p] for p in formal if p in overrides)]
+            msg = f"{owner} row {', '.join(map(repr, ids))}: unknown override keys {unknown}"
+            raise TypeError(msg)
+        return row(self, *args, **overrides)
+
+    return cast("R", checked)
 
 
 def _parse_swmm_datetime(date_str: str, time_str: str) -> datetime:
@@ -120,7 +188,6 @@ class SWMMOptions:
     # MIN_SLOPE enforces a minimum conduit slope; SWMM overrides computed
     # slopes below this threshold.  A non-zero value stabilizes flat-terrain
     # routing by preventing numerical issues with near-horizontal pipes.
-    # Matches the value used by the site's calibrated reference model.
     min_slope: float = 0.001
     allow_ponding: bool = False
     skip_steady_state: bool = False
@@ -151,8 +218,9 @@ class SWMMOptions:
     # SWMM-recommended dummy surface area at junctions (SWMM manual Sec.
     # A.5), stabilizes DYNWAVE at tiny/shallow manholes that would
     # otherwise see rapid level changes and fail iteration convergence.
-    # 1.167 m^2 = 12.57 sq ft, the EPA SWMM reference value.
-    min_surfarea: float = 1.167
+    # None leaves MIN_SURFAREA out, so SWMM applies its own 12.566 sq ft
+    # (1.167 m^2) whatever the flow units.
+    min_surfarea: float | None = None
     # Bump iteration cap from 8 to 20 to reduce "max trials exceeded"
     # continuity errors at junctions with parallel orifice/weir links and
     # frequent surcharging.
@@ -285,7 +353,7 @@ class SWMMOptions:
                 msg = (
                     f"Rain data spans [{rain_lo}, {rain_hi}] but the simulation window is "
                     f"[{win_start}, {win_end}] -- they do not overlap, so the run would see zero "
-                    f"rainfall. Align inp_options start/end dates with the rain .dat, or drop the "
+                    f"rainfall. Align the start/end dates with the rain .dat, or drop the "
                     f"date overrides to derive the window from the rain."
                 )
                 raise ValueError(msg)
@@ -296,9 +364,16 @@ class SWMMOptions:
             "end_date": end_dt.strftime("%m/%d/%Y"),
             "end_time": end_dt.strftime("%H:%M:%S"),
         }
-        for k, v in defaults.items():
-            if kwargs.get(k) is None:
-                kwargs[k] = v
+        # A time of day from the rain only goes with a date from the rain.
+        from_rain = {k for k in defaults if kwargs.get(k) is None}
+        kwargs.update(
+            {
+                k: v
+                for k, v in defaults.items()
+                if k in from_rain
+                and (k.endswith("_date") or k.replace("_time", "_date") in from_rain)
+            }
+        )
         return cls(**kwargs)
 
     def to_inp_section(self) -> str:
@@ -377,6 +452,7 @@ class JunctionDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a junction."""
         data = {
@@ -425,6 +501,7 @@ class OutfallDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for an outfall."""
         data = {
@@ -457,21 +534,21 @@ class StorageDefaults:
     before being lost to the flooding-loss term).  The optional trailing
     Green-Ampt columns (``psi``, ``ksat``, ``imd``) describe exfiltration
     through the storage bottom, used when a storage unit drains by percolation
-    rather than gravity outflow.  When any of these are non-zero, the row is
+    rather than gravity outflow.  When ``ksat`` is positive, the row is
     extended with their values.
     """
 
     invert_elev: float = 0.0
-    max_depth: float = 10.0
+    max_depth: float = 10.0  # m
     init_depth: float = 0.0
     storage_curve: StorageCurveType = "FUNCTIONAL"
-    coefficient: float = 1000.0
+    coefficient: float = 1000.0  # m^2 with the default exponent of 0
     exponent: float = 0.0
     constant: float = 0.0
     ponded_area: float = 0.0  # SWMM SurDepth, above-MaxDepth ponding (not a planar area)
     evap_frac: float = 0.0
-    psi: float = 0.0  # Green-Ampt suction head (mm or inches)
-    ksat: float = 0.0  # Green-Ampt saturated conductivity (mm/hr or in/hr)
+    psi: float = 0.0  # Green-Ampt suction head (mm)
+    ksat: float = 0.0  # Green-Ampt saturated conductivity (mm/hr)
     imd: float = 0.0  # Green-Ampt initial moisture deficit (dimensionless)
 
     _columns: ClassVar[list[str]] = [
@@ -496,6 +573,7 @@ class StorageDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a storage unit.
 
@@ -503,9 +581,8 @@ class StorageDefaults:
         - FUNCTIONAL: Name Elev MaxD InitD FUNCTIONAL Coeff Exp Const SurDepth Fevap (Psi Ksat IMD)
         - TABULAR:    Name Elev MaxD InitD TABULAR CurveName SurDepth Fevap (Psi Ksat IMD)
 
-        The Green-Ampt tail (Psi/Ksat/IMD) is omitted when all three are
-        zero, so junctions that don't use exfiltration produce the same
-        rows as before.
+        The Green-Ampt tail (Psi/Ksat/IMD) is written only when ``ksat`` is
+        positive.  A TABULAR unit takes its curve name from ``coefficient``.
         """
         data = {
             "InvertElev": overrides.get(
@@ -522,7 +599,8 @@ class StorageDefaults:
             "Exponent": overrides.get("Exponent", overrides.get("exponent", self.exponent)),
             "Constant": overrides.get("Constant", overrides.get("constant", self.constant)),
             "PondedArea": overrides.get(
-                "PondedArea", overrides.get("ponded_area", self.ponded_area)
+                "PondedArea",
+                overrides.get("SurDepth", overrides.get("ponded_area", self.ponded_area)),
             ),
             "EvapFrac": overrides.get("EvapFrac", overrides.get("evap_frac", self.evap_frac)),
             "Psi": overrides.get("Psi", overrides.get("psi", self.psi)),
@@ -541,7 +619,10 @@ class StorageDefaults:
                 f"{_format_value(data['Ksat']):<{w[11]}} "
                 f"{_format_value(data['IMD'])}"
             )
-        if data["StorageCurve"] == "TABULAR":
+        if str(data["StorageCurve"]).upper() == "TABULAR":
+            if not isinstance(data["Coefficient"], str):
+                msg = f"storage {name!r} is TABULAR: pass the curve name as coefficient"
+                raise ValueError(msg)
             # TABULAR: CurveName replaces Coeff/Exp/Const
             return (
                 f"{common}{data['StorageCurve']:<{w[4]}} {data['Coefficient']:<{w[5]}} "
@@ -565,10 +646,10 @@ class ConduitDefaults:
 
     length: float = 0.0
     roughness: float = 0.01
-    in_offset: float = 0.0001
-    out_offset: float = 0.0001
+    in_offset: float = 0.0001  # m
+    out_offset: float = 0.0001  # m
     init_flow: float = 0.0
-    max_flow: float = 10000000000.0
+    max_flow: float = 0.0  # SWMM reads 0 as no limit
 
     _columns: ClassVar[list[str]] = [
         "Name",
@@ -588,6 +669,7 @@ class ConduitDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a conduit."""
         inlet = overrides.get("InletNode", overrides.get("inlet_node", ""))
@@ -633,11 +715,14 @@ class PumpDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a pump."""
         inlet = overrides.get("InletNode", overrides.get("inlet_node", ""))
         outlet = overrides.get("OutletNode", overrides.get("outlet_node", ""))
-        curve = overrides.get("PumpCurve", overrides.get("pump_curve", ""))
+        # An empty curve collapses the columns; * is SWMM's ideal pump.
+        curve = overrides.get("PumpCurve", overrides.get("pump_curve"))
+        curve = "*" if curve is None or curve == "" else curve
         data = {
             "InitStatus": overrides.get(
                 "InitStatus", overrides.get("init_status", self.init_status)
@@ -690,6 +775,7 @@ class OrificeDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for an orifice."""
         inlet = overrides.get("InletNode", overrides.get("inlet_node", ""))
@@ -729,9 +815,9 @@ class WeirDefaults:
 
     weir_type: WeirType = "TRANSVERSE"
     crest_height: float = 0.0
-    # SI sharp-crested transverse-weir coefficient (matches the default
-    # metric/LPS flow units).  This is only a fallback, used when a weir is
-    # written without an explicit ``disch_coeff``.
+    # SI sharp-crested transverse-weir coefficient; ``SWMMInputGenerator``
+    # writes the US value (3.33) for US flow units.  This is only a fallback,
+    # used when a weir is written without an explicit ``disch_coeff``.
     disch_coeff: float = 1.84
     flap_gate: YesNo = "YES"
     end_con: float = 0.0
@@ -745,6 +831,11 @@ class WeirDefaults:
     # (Rossman 2017) identifies Surcharge = YES as the standard fix for
     # parallel orifice+weir structures sharing the same node pair.
     surcharge: YesNo = "YES"
+    # Opening written for a weir that has no explicit cross-section: RECT_OPEN,
+    # TRIANGULAR (V-NOTCH, width is the top width), or TRAPEZOIDAL by weir type.
+    xsection_height: float = 1.0  # m
+    xsection_width: float = 1.0  # m
+    xsection_side_slope: float = 1.0  # horizontal per vertical, both sides
 
     _columns: ClassVar[list[str]] = [
         "Name",
@@ -765,6 +856,7 @@ class WeirDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a weir."""
         inlet = overrides.get("InletNode", overrides.get("inlet_node", ""))
@@ -818,6 +910,7 @@ class OutletDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for an outlet."""
         inlet = overrides.get("InletNode", overrides.get("inlet_node", ""))
@@ -834,11 +927,16 @@ class OutletDefaults:
             "FlapGate": overrides.get("FlapGate", overrides.get("flap_gate", self.flap_gate)),
         }
         w = self._widths
-        return (
+        head = (
             f"{name:<{w[0]}} {inlet:<{w[1]}} {outlet:<{w[2]}} "
             f"{_format_value(data['OutflowHeight']):<{w[3]}} {data['OutletType']:<{w[4]}} "
-            f"{_format_value(data['Qcoeff']):<{w[5]}} {_format_value(data['Qexpon']):<{w[6]}} "
-            f"{data['FlapGate']}"
+        )
+        if str(data["OutletType"]).upper().startswith("TABULAR"):
+            # TABULAR: Qcoeff holds the curve name and there is no exponent column.
+            return f"{head}{data['Qcoeff']:<{w[5]}} {data['FlapGate']}"
+        return (
+            f"{head}{_format_value(data['Qcoeff']):<{w[5]}} "
+            f"{_format_value(data['Qexpon']):<{w[6]}} {data['FlapGate']}"
         )
 
 
@@ -847,7 +945,7 @@ class XSectionDefaults:
     """Default values for cross-sections."""
 
     shape: XSectionShape = "CIRCULAR"
-    geom1: float = 1.0
+    geom1: float = 1.0  # m
     geom2: float = 0.0
     geom3: float = 0.0
     geom4: float = 0.0
@@ -871,6 +969,7 @@ class XSectionDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a cross-section."""
         data = {
@@ -916,6 +1015,7 @@ class LossDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for losses."""
         data = {
@@ -967,6 +1067,7 @@ class SubcatchmentDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a subcatchment."""
         raingage = overrides.get("Raingage", overrides.get("raingage", ""))
@@ -996,17 +1097,16 @@ class SubcatchmentDefaults:
 class SubareaDefaults:
     """Default values for subareas.
 
-    Units depend on SWMM FLOW_UNITS setting:
-    - US units: inches for depression storage, Manning's n dimensionless
-    - SI units: mm for depression storage
+    Depression storage is in mm; ``SWMMInputGenerator`` writes it in inches for
+    US flow units (CFS/GPM/MGD). Manning's n is dimensionless.
 
     Defaults from SWMM 5 Reference Manual Vol. I, Table 4-2.
     """
 
     n_imperv: float = 0.015  # Manning's n for impervious (typical concrete/asphalt)
     n_perv: float = 0.15  # Manning's n for pervious (grass/turf)
-    s_imperv: float = 0.05  # impervious depression storage (in)
-    s_perv: float = 0.10  # pervious depression storage (in)
+    s_imperv: float = 1.27  # impervious depression storage (mm; 0.05 in)
+    s_perv: float = 2.54  # pervious depression storage (mm; 0.1 in)
     pct_zero: float = 25.0  # percent of impervious with no depression storage
     route_to: SubareaRouteTo = "OUTLET"
     pct_routed: str = ""
@@ -1028,6 +1128,7 @@ class SubareaDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a subarea."""
         data = {
@@ -1052,19 +1153,18 @@ class SubareaDefaults:
 class InfiltrationHortonDefaults:
     """Default values for Horton infiltration.
 
-    SWMM interprets units according to the FLOW_UNITS setting:
-    - US units (CFS/GPM/MGD): in/hr for rates, inches for max_infil
-    - SI units (CMS/LPS/MLD): mm/hr for rates, mm for max_infil
+    Rates are in mm/hr and max_infil in mm; ``SWMMInputGenerator`` writes them
+    in in/hr and inches for US flow units (CFS/GPM/MGD).
 
     Defaults represent typical sandy/silty soils with moderate infiltration.
     Based on SWMM 5 Reference Manual Vol. I, Table 4-9.
     """
 
-    max_rate: float = 3.0  # initial infiltration rate (in/hr)
-    min_rate: float = 0.5  # minimum steady-state rate (in/hr)
+    max_rate: float = 76.2  # initial infiltration rate (mm/hr; 3 in/hr)
+    min_rate: float = 12.7  # minimum steady-state rate (mm/hr; 0.5 in/hr)
     decay: float = 4.0  # decay constant (1/hr)
     dry_time: float = 7.0  # time to fully dry out (days)
-    max_infil: float = 0.0  # maximum infiltration volume (0 = unlimited)
+    max_infil: float = 0.0  # maximum infiltration volume (mm; 0 = unlimited)
 
     _columns: ClassVar[list[str]] = [
         "Subcatchment",
@@ -1081,6 +1181,7 @@ class InfiltrationHortonDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for Horton infiltration."""
         data = {
@@ -1102,8 +1203,8 @@ class InfiltrationHortonDefaults:
 class InfiltrationGreenAmptDefaults:
     """Default values for Green-Ampt infiltration."""
 
-    suction: float = 3.5
-    hyd_con: float = 0.5
+    suction: float = 88.9  # mm (3.5 in)
+    hyd_con: float = 12.7  # mm/hr (0.5 in/hr)
     imd_max: float = 0.25
 
     _columns: ClassVar[list[str]] = ["Subcatchment", "Suction", "HydCon", "IMDmax"]
@@ -1114,6 +1215,7 @@ class InfiltrationGreenAmptDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for Green-Ampt infiltration."""
         data = {
@@ -1133,7 +1235,7 @@ class InfiltrationCurveNumberDefaults:
     """Default values for Curve Number infiltration."""
 
     curve_num: float = 75.0
-    hyd_con: float = 0.5
+    hyd_con: float = 12.7  # mm/hr (0.5 in/hr); SWMM 5.2 ignores it
     dry_time: float = 7.0
 
     _columns: ClassVar[list[str]] = ["Subcatchment", "CurveNum", "HydCon", "DryTime"]
@@ -1144,6 +1246,7 @@ class InfiltrationCurveNumberDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for Curve Number infiltration."""
         data = {
@@ -1169,11 +1272,15 @@ class RaingageDefaults:
     - FILE (default): Reads rainfall from external file
     - TIMESERIES: Uses time series defined in [TIMESERIES] section
 
+    The default format is VOLUME (depth per interval).  Files from
+    :func:`~swmmer.write_rain_dat` hold intensities, so build their gage with
+    ``Hyetograph.raingage_props``.
+
     For FILE source, provide: filename, station_id, rain_units
     For TIMESERIES source, provide: timeseries (name of the time series)
 
     Example FILE usage:
-        raingages={"RG1": {"filename": "rainfall.dat", "station_id": "12345", "rain_units": "IN"}}
+        raingages={"RG1": {"filename": "rainfall.dat", "station_id": "12345", "rain_units": "MM"}}
 
     Example TIMESERIES usage:
         raingages={"RG1": {"source": "TIMESERIES", "timeseries": "TS1"}}
@@ -1186,7 +1293,7 @@ class RaingageDefaults:
     # FILE source fields
     filename: str = ""
     station_id: str = ""
-    rain_units: RainUnits = "IN"
+    rain_units: RainUnits = "MM"
     # TIMESERIES source field
     timeseries: str = ""
 
@@ -1205,6 +1312,7 @@ class RaingageDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a rain gage.
 
@@ -1223,7 +1331,7 @@ class RaingageDefaults:
             f"{_format_value(data['SCF']):<{w[3]}} {data['Source']:<{w[4]}}"
         )
 
-        if data["Source"] == "FILE":
+        if str(data["Source"]).upper() == "FILE":
             filename = overrides.get("filename", overrides.get("Filename", self.filename))
             station_id = overrides.get("station_id", overrides.get("StationID", self.station_id))
             rain_units = overrides.get("rain_units", overrides.get("RainUnits", self.rain_units))
@@ -1270,6 +1378,7 @@ class InflowDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for an inflow."""
         data = {
@@ -1332,6 +1441,7 @@ class PollutantDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a pollutant."""
         data = {
@@ -1382,6 +1492,7 @@ class LanduseDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for a land use."""
         data = {
@@ -1428,6 +1539,7 @@ class BuildupDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, landuse: str, pollutant: str, **overrides: Any) -> str:
         """Generate INP file row for buildup."""
         data = {
@@ -1471,6 +1583,7 @@ class WashoffDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, landuse: str, pollutant: str, **overrides: Any) -> str:
         """Generate INP file row for washoff."""
         data = {
@@ -1500,14 +1613,14 @@ class AquiferDefaults:
     por: float = 0.5
     wp: float = 0.15
     fc: float = 0.30
-    ksat: float = 0.1
+    ksat: float = 2.54  # mm/hr (0.1 in/hr)
     kslope: float = 5.0
-    tslope: float = 15.0
+    tslope: float = 4.572  # m (15 ft); a length in the SWMM engine
     etu: float = 0.35
-    ets: float = 14.0
-    seep: float = 0.002
+    ets: float = 4.2672  # m (14 ft)
+    seep: float = 0.0508  # mm/hr (0.002 in/hr)
     ebot: float = 0.0
-    egw: float = 10.0
+    egw: float = 3.048  # m (10 ft)
     umc: float = 0.30
     etupat: str = ""
 
@@ -1534,6 +1647,7 @@ class AquiferDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for an aquifer."""
         data = {
@@ -1576,10 +1690,11 @@ class GroundwaterDefaults:
     b2: float = 0.0
     a3: float = 0.0
     dsw: float = 0.0
-    egwt: str = ""
-    ebot: str = ""
-    wgr: str = ""
-    umc: str = ""
+    # "*" keeps the column in place so SWMM falls back to its own value.
+    egwt: str = "*"
+    ebot: str = "*"
+    wgr: str = "*"
+    umc: str = "*"
 
     _columns: ClassVar[list[str]] = [
         "Subcatchment",
@@ -1604,6 +1719,7 @@ class GroundwaterDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for groundwater."""
         data = {
@@ -1650,9 +1766,47 @@ class CoordinateDefaults:
         """Return the ordered INP column headers for this section."""
         return cls._columns
 
+    @_reject_unknown_keys
     def to_inp_row(self, name: str, **overrides: Any) -> str:
         """Generate INP file row for coordinates."""
         x = overrides.get("X", overrides.get("x", self.x))
         y = overrides.get("Y", overrides.get("y", self.y))
         w = self._widths
-        return f"{name:<{w[0]}} {_format_value(x):<{w[1]}} {_format_value(y)}"
+        # Shortest round-trip repr: projected coordinates keep full precision.
+        return f"{name:<{w[0]}} {float(x)!r:<{w[1]}} {float(y)!r}"
+
+
+_IN, _FT = 25.4, 0.3048
+# Factor from each SI default to its US value: mm and mm/hr to in and in/hr, m to
+# ft, m^2 to sq ft. A weir coefficient scales with the square root of length.
+_SI_TO_US: dict[type, dict[str, float]] = {
+    SubareaDefaults: {"s_imperv": 1 / _IN, "s_perv": 1 / _IN},
+    InfiltrationHortonDefaults: {"max_rate": 1 / _IN, "min_rate": 1 / _IN, "max_infil": 1 / _IN},
+    InfiltrationGreenAmptDefaults: {"suction": 1 / _IN, "hyd_con": 1 / _IN},
+    InfiltrationCurveNumberDefaults: {"hyd_con": 1 / _IN},
+    AquiferDefaults: {
+        "ksat": 1 / _IN,
+        "seep": 1 / _IN,
+        "tslope": 1 / _FT,
+        "ets": 1 / _FT,
+        "ebot": 1 / _FT,
+        "egw": 1 / _FT,
+    },
+    StorageDefaults: {"max_depth": 1 / _FT, "coefficient": 1 / _FT**2},
+    XSectionDefaults: {"geom1": 1 / _FT},
+    ConduitDefaults: {"in_offset": 1 / _FT, "out_offset": 1 / _FT},
+    WeirDefaults: {
+        "disch_coeff": 1 / _FT**0.5,
+        "xsection_height": 1 / _FT,
+        "xsection_width": 1 / _FT,
+    },
+}
+
+
+def defaults_in_flow_units[T: DataclassInstance](cls: type[T], flow_units: str) -> T:
+    """Return ``cls``'s SI defaults, converted to US units for US flow units."""
+    defaults = cls()
+    if flow_units not in _US_FLOW_UNITS:
+        return defaults
+    scale = _SI_TO_US.get(cls, {})
+    return replace(defaults, **{name: getattr(defaults, name) * k for name, k in scale.items()})

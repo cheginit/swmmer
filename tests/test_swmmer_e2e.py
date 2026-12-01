@@ -6,8 +6,8 @@ The reference values asserted here are the same ones EPA's C++ ``test_output``
 suite checks against that ``.out`` file, so this exercises the full
 ``run_swmm`` -> ``SWMMResults`` path against an independent oracle.
 
-These need the native ``runswmm`` / ``libswmm-output`` artifacts, so they skip
-when the engine is not installed.
+These need the native ``runswmm`` / ``libswmm-output`` artifacts and fail when
+the engine is not installed.
 """
 
 from __future__ import annotations
@@ -24,8 +24,6 @@ from swmmer import (
     SubcatchAttr,
     SWMMResults,
     SystemAttr,
-    find_engine,
-    find_output_lib,
     run_swmm,
 )
 
@@ -34,19 +32,7 @@ _OUT = _DATA / "test_example1.out"
 _INP = _DATA / "test_example1.inp"
 
 
-def _engine_available() -> bool:
-    """True when the SWMM engine is resolvable (bundled in the wheel or on PATH)."""
-    try:
-        find_engine()
-        find_output_lib()
-    except FileNotFoundError:
-        return False
-    return True
-
-
-_HAS_ENGINE = _engine_available()
-
-pytestmark = pytest.mark.skipif(not _HAS_ENGINE, reason="runswmm/libswmm-output not installed")
+pytestmark = pytest.mark.usefixtures("engine")
 
 # Reference series for Example 1 (periods 0..10), from EPA's test_output.cpp.
 _SYSTEM_RUNOFF_0_10 = np.array(

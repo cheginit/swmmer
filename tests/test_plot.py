@@ -98,3 +98,44 @@ def test_plot_profile_no_path_raises(data: plot.InpData):
 
 def test_downstream_path_trivial(data: plot.InpData):
     assert plot._downstream_path(data, "18", "18") == ["18"]
+
+
+_CHANNEL_INP = """\
+[JUNCTIONS]
+J1 10 3
+[OUTFALLS]
+O1 9 FREE
+[CONDUITS]
+C1 J1 O1 100 0.01 0 0
+[XSECTIONS]
+C1 IRREGULAR T1
+[COORDINATES]
+J1 0 0
+O1 100 0
+"""
+
+
+def test_read_inp_skips_irregular_xsections(tmp_path: Path):
+    inp = tmp_path / "channel.inp"
+    inp.write_text(_CHANNEL_INP)
+    data = plot.read_inp(inp)
+    assert data.xsections == {}
+    fig, _ = plot.plot_profile(data, "J1", "O1")
+    plt.close(fig)
+
+
+def test_plot_profile_names_nodes_without_coordinates(tmp_path: Path):
+    inp = tmp_path / "nocoords.inp"
+    inp.write_text(_CHANNEL_INP.replace("O1 100 0\n", "").replace("IRREGULAR T1", "CIRCULAR 1"))
+    with pytest.raises(ValueError, match="O1"):
+        plot.plot_profile(inp, "J1", "O1")
+
+
+def test_read_inp_does_not_read_numeric_transect_or_street_ids_as_heights(tmp_path: Path):
+    inp = tmp_path / "ids.inp"
+    inp.write_text(
+        _CHANNEL_INP.replace(
+            "C1 IRREGULAR T1", "C1 IRREGULAR 101\nC2 STREET 5\nC3 CIRCULAR 1.5 0 0 0"
+        )
+    )
+    assert plot.read_inp(inp).xsections == {"C3": {"shape": "CIRCULAR", "height": 1.5}}

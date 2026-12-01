@@ -4,8 +4,8 @@ Write a SWMM ``.inp`` (:class:`SWMMInputGenerator` + element defaults), build an
 NRCS design-storm rain ``.dat`` (:func:`build_nrcs_hyetograph`,
 :func:`write_rain_dat`), run the ``runswmm`` engine and read the binary ``.out``
 (:func:`run_swmm`, :class:`SWMMResults`).  numpy is the only third-party
-dependency; the engine runner additionally needs the native ``runswmm`` /
-``libswmm-output`` artifacts on the system.
+dependency; the engine runner uses the ``runswmm`` / ``libswmm-output`` artifacts
+bundled in the wheel.
 """
 
 from __future__ import annotations

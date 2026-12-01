@@ -107,15 +107,23 @@ build-dir = "build/{wheel_tag}"
 cmake.build-type = "Release"
 cmake.version = ">=3.23"
 ninja.version = ">=1.11"
+# Local-only files must not reach the sdist.
+sdist.exclude = [ "*.swp", ".claude/" ]
 # Vendor the pinned SWMM source into the sdist so it builds offline.
-sdist.include = [ "extern/Stormwater-Management-Model" ]
+sdist.include = [
+  # The submodule's generated headers and gitlink must not reach the sdist.
+  "!extern/Stormwater-Management-Model/.git",
+  "!extern/Stormwater-Management-Model/src/outfile/include/swmm_output_export.h",
+  "!extern/Stormwater-Management-Model/src/solver/include/toolkit_export.h",
+  "!extern/Stormwater-Management-Model/src/solver/version.h",
+  "extern/Stormwater-Management-Model",
+]
 # Keep wheels lean: ship only the runtime bin/ + lib/, not headers/cmake config.
 wheel.exclude = [
   "swmmer/_engine/cmake/**",
   "swmmer/_engine/CONTRIBUTORS",
   "swmmer/_engine/include/**",
   "swmmer/_engine/lib/*.lib",    # Windows import libs: link-time only, unused at runtime
-  "swmmer/_engine/LICENSE",
 ]
 # CMake-installed engine (runswmm + libs) lands under swmmer/_engine/{bin,lib}.
 wheel.install-dir = "swmmer/_engine"
@@ -140,17 +148,14 @@ if.platform-system = "darwin"
 cmake.args = [ "-GXcode", "-DCMAKE_OSX_DEPLOYMENT_TARGET:STRING=11.0" ]
 
 [tool.pixi.dependencies]
-# Conda holds ONLY the system/build toolchain (compilers, CMake, Ninja, the
-# OpenMP runtime) that every environment needs to compile the bundled EPA SWMM
-# engine via scikit-build-core's editable install of swmmer. Everything else
+# Conda holds ONLY the system/build toolchain (CMake, Ninja, the OpenMP runtime,
+# and the compilers on Linux and Windows) that every environment needs to compile
+# the bundled EPA SWMM engine via scikit-build-core's editable install of swmmer. Everything else
 # (numpy, pandas, xarray, matplotlib, …) is installed from PyPI to avoid
 # conda/PyPI file clobbering.
-c-compiler = "*"
-cxx-compiler = "*"
 cmake = ">=3.23"
 ninja = ">=1.11"
 llvm-openmp = "*"
-proj = "*"
 
 [tool.pixi.environments]
 dev = { features = [ "dev", "py314" ] }
@@ -209,6 +214,27 @@ typecheck = "pyright"
 
 [tool.pixi.pypi-dependencies]
 swmmer = { path = ".", editable = true }
+
+# One engine build tree per env: a shared tree reuses another env's cached toolchain
+# and libomp paths. ($CONDA_PREFIX does not expand in Windows activation.)
+[tool.pixi.target.linux-64.activation.env]
+SKBUILD_BUILD_DIR = "$CONDA_PREFIX/swmmer-build"
+
+# macOS builds with the Xcode command-line tools' clang and linker (still linking
+# the conda llvm-openmp): conda's ld64 cannot read the arm64e.x1 stubs of the
+# macOS 27 SDK.
+[tool.pixi.target.linux-64.dependencies]
+c-compiler = "*"
+cxx-compiler = "*"
+
+# Point find_package(OpenMP) at the env's llvm-openmp, ahead of a Homebrew libomp.
+[tool.pixi.target.osx-arm64.activation.env]
+OpenMP_ROOT = "$CONDA_PREFIX"
+SKBUILD_BUILD_DIR = "$CONDA_PREFIX/swmmer-build"
+
+[tool.pixi.target.win-64.dependencies]
+c-compiler = "*"
+cxx-compiler = "*"
 
 [tool.pixi.tasks]
 # Usage: pixi r release v0.1.0
@@ -356,7 +382,6 @@ ini_options.addopts = [
   "--import-mode=importlib",
   "-v",
   "--cov",
-  "--cov-append",
   "--cov-branch",
   "--cov-report=xml",
   "--junitxml=junit.xml",

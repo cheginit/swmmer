@@ -1,7 +1,7 @@
 """Run a SWMM model and read its binary results without pyswmm / swmm-toolkit.
 
-Runs an EPA SWMM ``.inp`` with the standalone ``runswmm`` engine (located on
-``PATH``) and reads the binary ``.out`` directly from the EPA SWMM output C
+Runs an EPA SWMM ``.inp`` with the ``runswmm`` engine bundled in the package
+(or one on ``PATH``) and reads the binary ``.out`` directly from the EPA SWMM output C
 library (``libswmm-output``) through :mod:`ctypes`.  No compiled Python bindings
 are involved, so it sidesteps the swmm-toolkit wheel / macOS code-signing
 problems entirely.
@@ -29,10 +29,8 @@ series it needs for a specific node or link::
 from __future__ import annotations
 
 __lazy_modules__ = [
-    "collections",
     "collections.abc",
     "ctypes",
-    "functools",
     "importlib",
     "numpy",
     "pathlib",
@@ -131,6 +129,7 @@ class SystemAttr(IntEnum):
 _SUBCATCH, _NODE, _LINK = 0, 1, 2
 # SMO_time
 _REPORT_STEP, _NUM_PERIODS = 0, 1
+_SMO_FATAL = 400  # SMO_open frees the handle itself above this code
 
 _FLOW_UNITS = ("CFS", "GPM", "MGD", "CMS", "LPS", "MLD")  # SMO_flowUnits order
 
@@ -140,6 +139,14 @@ _ELEMENT_INFO: dict[str, tuple[type[IntEnum], str, str]] = {
     "subcatchment": (SubcatchAttr, "subcatchment_names", "SMO_getSubcatchAttribute"),
     "node": (NodeAttr, "node_names", "SMO_getNodeAttribute"),
     "link": (LinkAttr, "link_names", "SMO_getLinkAttribute"),
+}
+
+
+_ATTR_ENUMS: dict[str, type[IntEnum]] = {
+    "subcatchment": SubcatchAttr,
+    "node": NodeAttr,
+    "link": LinkAttr,
+    "system": SystemAttr,
 }
 
 
@@ -183,6 +190,12 @@ def _bundled_engine() -> Path | None:
     return None
 
 
+def _is_script(path: Path) -> bool:
+    """Return whether ``path`` starts with a ``#!`` shebang."""
+    with path.open("rb") as f:
+        return f.read(2) == b"#!"
+
+
 def find_engine() -> Path:
     """Locate the ``runswmm`` executable.
 
@@ -205,7 +218,9 @@ def find_engine() -> Path:
     if bundled is not None:
         return bundled
     exe = shutil.which("runswmm")
-    if exe is None:
+    # swmmer's own console-script launcher is a text script; running it would call
+    # find_engine again, forever.
+    if exe is None or _is_script(Path(exe)):
         msg = "runswmm not found in the swmmer package (swmmer/_engine/bin) or on PATH"
         raise FileNotFoundError(msg)
     return Path(exe)
@@ -272,29 +287,59 @@ def _run_with_progress(cmd: list[str], inp: Path) -> None:
     _require("tqdm")  # explicit missing-dependency error (with install hint) before the run
     from tqdm.auto import tqdm  # tqdm.auto picks the notebook vs terminal widget
 
-    proc = subprocess.Popen(  # noqa: S603 - engine path is resolved, args are file paths
+    with subprocess.Popen(  # noqa: S603 - engine path is resolved, args are file paths
         cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
-    )
-    # PIPE guarantees a stream; cast narrows Popen.stdout (IO | None) for the type checker.
-    stdout = cast("IO[str]", proc.stdout)
-    tail = ""  # rolling stdout tail, kept for the error message on failure
-    with tqdm(total=100, bar_format="{percentage:3.0f}%|{bar}|") as bar:
-        buf = ""
-        # read(1) so we can split on \r (the progress line is a single
-        # \n-line refreshed via \r); the engine's output is tiny, so per-char is fine.
-        for ch in iter(lambda: stdout.read(1), ""):
-            if ch in "\r\n":
-                match = re.search(r"([\d.]+)%", buf)
-                if match:
-                    bar.n = float(match.group(1))
-                    bar.refresh()
-                tail = (tail + buf + "\n")[-2000:]
+    ) as proc:
+        # PIPE guarantees a stream; cast narrows Popen.stdout (IO | None) for the type checker.
+        stdout = cast("IO[str]", proc.stdout)
+        tail = ""  # rolling stdout tail, kept for the error message on failure
+        try:
+            with tqdm(total=100, bar_format="{percentage:3.0f}%|{bar}|") as bar:
                 buf = ""
-            else:
-                buf += ch
-    if proc.wait() != 0:
+                # read(1) so we can split on \r (the progress line is a single
+                # \n-line refreshed via \r); the engine's output is tiny, so per-char is fine.
+                for ch in iter(lambda: stdout.read(1), ""):
+                    if ch in "\r\n":
+                        match = re.search(r"([\d.]+)%", buf)
+                        if match:
+                            bar.n = float(match.group(1))
+                            bar.refresh()
+                        tail = (tail + buf + "\n")[-2000:]
+                        buf = ""
+                    else:
+                        buf += ch
+        except BaseException:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+            raise
+    if proc.returncode != 0:
         msg = f"runswmm failed (rc={proc.returncode}) on {inp}\n{tail}"
         raise RuntimeError(msg)
+
+
+def _raise_on_model_errors(inp: Path, rpt: Path, out: Path) -> None:
+    """Raise when SWMM rejected the model (the engine still exits 0 in that case)."""
+    import re
+
+    errors = (
+        re.findall(r"^\s*ERROR \d+.*$", rpt.read_text(errors="replace"), re.MULTILINE)
+        if rpt.is_file()
+        else []
+    )
+    if errors or not out.is_file():
+        detail = "\n".join(line.strip() for line in errors) or "no output file was written"
+        msg = f"SWMM rejected {inp}\n{detail}"
+        raise RuntimeError(msg)
+
+
+def _same_file(a: Path, b: Path) -> bool:
+    """Return whether two paths name one file, by resolved path or inode."""
+    if a.resolve() == b.resolve():
+        return True
+    return a.exists() and b.exists() and a.samefile(b)
 
 
 def run_swmm(
@@ -337,28 +382,42 @@ def run_swmm(
         If ``inp`` (or an explicit ``engine``) does not exist.
     IsADirectoryError
         If ``inp`` is a directory.
+    ValueError
+        If ``rpt`` or ``out`` is the same file as ``inp`` or the engine.
     RuntimeError
-        If the engine exits with a non-zero return code.
+        If the engine exits with a non-zero return code, or SWMM reports
+        ``ERROR`` lines for the model (the engine exits 0 then).  Any ``rpt`` and
+        ``out`` left by an earlier run are deleted first.
 
     """
     inp = resolve_input_file(inp, what="SWMM input file")
     rpt = prepare_output_file(rpt or inp.with_suffix(".rpt"), what="SWMM report file")
     out = prepare_output_file(out or inp.with_suffix(".out"), what="SWMM output file")
     engine = resolve_input_file(engine, what="runswmm engine") if engine else find_engine()
+    for outp, what in ((rpt, "report"), (out, "output")):
+        for src in (inp, engine):
+            if _same_file(outp, src):
+                msg = f"the {what} path would overwrite {src}: {outp}"
+                raise ValueError(msg)
     cmd = [str(engine), str(inp), str(rpt), str(out)]
+    # A stale pair from an earlier run must not pass for this run's results.
+    rpt.unlink(missing_ok=True)
+    out.unlink(missing_ok=True)
     if progress_bar:
         _run_with_progress(cmd, inp)
-        return rpt, out
-    proc = subprocess.run(  # noqa: S603 - engine path is resolved, args are file paths
-        cmd,
-        check=False,
-        capture_output=quiet,
-        text=True,
-    )
-    if proc.returncode != 0:
-        tail = (proc.stdout or "")[-2000:] if quiet else ""
-        msg = f"runswmm failed (rc={proc.returncode}) on {inp}\n{tail}"
-        raise RuntimeError(msg)
+    else:
+        proc = subprocess.run(  # noqa: S603 - engine path is resolved, args are file paths
+            cmd,
+            check=False,
+            stdout=subprocess.PIPE if quiet else None,
+            stderr=subprocess.STDOUT if quiet else None,
+            text=True,
+        )
+        if proc.returncode != 0:
+            tail = (proc.stdout or "")[-2000:]
+            msg = f"runswmm failed (rc={proc.returncode}) on {inp}\n{tail}"
+            raise RuntimeError(msg)
+    _raise_on_model_errors(inp, rpt, out)
     return rpt, out
 
 
@@ -399,7 +458,8 @@ class SWMMResults:
     n_periods : int
         Number of reporting periods.
     start_date : datetime
-        Simulation start time.
+        Origin of the output time axis: one ``report_step`` before the first
+        reporting period.
 
     Examples
     --------
@@ -495,36 +555,73 @@ class SWMMResults:
         self._bind()
         self._handle = ct.c_void_p()
         self._check(self._lib.SMO_init(ct.byref(self._handle)), "SMO_init")
-        self._check(self._lib.SMO_open(self._handle, str(self._path).encode()), "SMO_open")
+        rc = self._lib.SMO_open(self._handle, str(self._path).encode())
+        if rc > _SMO_FATAL:
+            self._handle = None  # SMO_open already freed it
+        self._check(rc, "SMO_open")
         sizes = self._int_array(self._lib.SMO_getProjectSize)
         self.n_subcatch, self.n_node, self.n_link = sizes[0], sizes[1], sizes[2]
+        self._n_pollutants = sizes[4] if len(sizes) > 4 else 0
         units = self._int_array(self._lib.SMO_getUnits)
         self.flow_units = _FLOW_UNITS[units[1]] if len(units) > 1 else "?"
         step = ct.c_int()
-        self._lib.SMO_getTimes(self._handle, _REPORT_STEP, ct.byref(step))
+        self._check(
+            self._lib.SMO_getTimes(self._handle, _REPORT_STEP, ct.byref(step)), "SMO_getTimes"
+        )
         self.report_step = step.value  # seconds between reporting periods
         nper = ct.c_int()
-        self._lib.SMO_getTimes(self._handle, _NUM_PERIODS, ct.byref(nper))
+        self._check(
+            self._lib.SMO_getTimes(self._handle, _NUM_PERIODS, ct.byref(nper)), "SMO_getTimes"
+        )
         self.n_periods = nper.value
         date = ct.c_double()
-        self._lib.SMO_getStartDate(self._handle, ct.byref(date))
-        self._start_date_num = date.value  # SWMM date (days since epoch) of the run start
+        self._check(self._lib.SMO_getStartDate(self._handle, ct.byref(date)), "SMO_getStartDate")
+        self._start_date_num = date.value  # SWMM date (days since epoch) of the time-axis origin
         self.start_date = _swmm_date_to_datetime(date.value)
         self._names: dict[int, dict[str, int]] = {}
         self._dates: NDArray[np.float64] | None = None
 
+    def __del__(self) -> None:
+        """Release the native handle of a reader that was never closed."""
+        self.close()
+
     def close(self) -> None:
         """Close the native output-file handle (idempotent)."""
-        if getattr(self, "_handle", None) is not None:
-            self._lib.SMO_close(self._handle)
-            self._handle = None
+        handle = getattr(self, "_handle", None)
+        self._handle = None
+        if handle is not None and handle.value:
+            self._lib.SMO_close(handle)
+
+    def _require_open(self) -> None:
+        """Raise ``ValueError`` when the native handle was released by :meth:`close`."""
+        if getattr(self, "_handle", None) is None:
+            msg = f"SWMMResults for {self._path} is closed"
+            raise ValueError(msg)
 
     @property
     def version(self) -> int:
         """The SWMM engine version that wrote the output file."""
+        self._require_open()
         ver = ct.c_int()
         self._check(self._lib.SMO_getVersion(self._handle, ct.byref(ver)), "SMO_getVersion")
         return ver.value
+
+    def _check_attr(self, kind: str, attr: int) -> int:
+        """Return ``attr`` as an int after checking it is valid for ``kind``.
+
+        Valid values are the built-in attributes of the family plus, for
+        subcatchments, nodes and links, one per pollutant.  An enum member of a
+        different family raises ``TypeError``.
+        """
+        enum = _ATTR_ENUMS[kind]
+        if isinstance(attr, IntEnum) and not isinstance(attr, enum):
+            msg = f"{attr!r} is not a {kind} attribute ({enum.__name__})"
+            raise TypeError(msg)
+        extra = 0 if kind == "system" else self._n_pollutants
+        if not 0 <= int(attr) < len(enum) + extra:
+            msg = f"{kind} attribute {int(attr)} out of range [0, {len(enum) + extra - 1}]"
+            raise ValueError(msg)
+        return int(attr)
 
     def _check_period(self, period: int) -> None:
         """Raise ``IndexError`` if ``period`` is not a valid reporting-period index."""
@@ -535,6 +632,10 @@ class SWMMResults:
     def _date_nums(self) -> NDArray[np.float64]:
         """Return the per-period SWMM dates (days since epoch) read from the file (cached)."""
         if self._dates is None:
+            self._require_open()
+            if self.n_periods == 0:
+                self._dates = np.empty(0, dtype=np.float64)
+                return self._dates
             arr, length = ct.POINTER(ct.c_double)(), ct.c_int()
             self._check(
                 self._lib.SMO_getDateSeries(
@@ -560,6 +661,7 @@ class SWMMResults:
         self, fn: Callable[..., int], a: int, b: int, what: str
     ) -> NDArray[np.float32]:
         """Read a ``float*``/length result from a ``(handle, a, b, **out, *n)`` call."""
+        self._require_open()
         arr, length = ct.POINTER(ct.c_float)(), ct.c_int()
         self._check(fn(self._handle, a, b, ct.byref(arr), ct.byref(length)), what)
         return self._to_array(arr, length.value)
@@ -567,7 +669,7 @@ class SWMMResults:
     # -- time axis (cached; one native date read shared by all three) ----
     @cached_property
     def times_hours(self) -> NDArray[np.float64]:
-        """Reporting times as hours from the simulation start (length ``n_periods``).
+        """Reporting times as hours from :attr:`start_date` (length ``n_periods``).
 
         Read from the file's stored per-period dates (``SMO_getDateSeries``), so it
         reflects the actual reporting grid: SWMM interpolates its variable routing
@@ -606,6 +708,7 @@ class SWMMResults:
 
     def _name_index(self, element_type: int, count: int) -> dict[str, int]:
         """Build (and cache) the ``{element name: index}`` map for an element type."""
+        self._require_open()
         if element_type not in self._names:
             mapping: dict[str, int] = {}
             for i in range(count):
@@ -641,6 +744,8 @@ class SWMMResults:
         self, fn: Callable[..., int], element_type: int, name: str, attr: int
     ) -> NDArray[np.float32]:
         """Read an element's attribute series by name via one of the ``*Series`` calls."""
+        self._require_open()
+        attr = self._check_attr(("subcatchment", "node", "link")[element_type], attr)
         index = self._name_index(
             element_type, getattr(self, ("n_subcatch", "n_node", "n_link")[element_type])
         )
@@ -685,7 +790,7 @@ class SWMMResults:
             If ``name`` is not a node in the output file.
 
         """
-        return self._series(self._lib.SMO_getNodeSeries, _NODE, name, int(attr))
+        return self._series(self._lib.SMO_getNodeSeries, _NODE, name, attr)
 
     def link_series(self, name: str, attr: LinkAttr) -> NDArray[np.float32]:
         """Return the time series of an attribute for a link.
@@ -708,7 +813,7 @@ class SWMMResults:
             If ``name`` is not a link in the output file.
 
         """
-        return self._series(self._lib.SMO_getLinkSeries, _LINK, name, int(attr))
+        return self._series(self._lib.SMO_getLinkSeries, _LINK, name, attr)
 
     def subcatchment_series(self, name: str, attr: SubcatchAttr) -> NDArray[np.float32]:
         """Return the time series of an attribute for a subcatchment.
@@ -731,7 +836,7 @@ class SWMMResults:
             If ``name`` is not a subcatchment in the output file.
 
         """
-        return self._series(self._lib.SMO_getSubcatchSeries, _SUBCATCH, name, int(attr))
+        return self._series(self._lib.SMO_getSubcatchSeries, _SUBCATCH, name, attr)
 
     def system_series(self, attr: SystemAttr) -> NDArray[np.float32]:
         """Return a system-wide attribute time series (e.g. total outfall flow).
@@ -747,10 +852,16 @@ class SWMMResults:
             Series of length ``n_periods``.
 
         """
+        self._require_open()
         arr, length = ct.POINTER(ct.c_float)(), ct.c_int()
         self._check(
             self._lib.SMO_getSystemSeries(
-                self._handle, int(attr), 0, self.n_periods - 1, ct.byref(arr), ct.byref(length)
+                self._handle,
+                self._check_attr("system", attr),
+                0,
+                self.n_periods - 1,
+                ct.byref(arr),
+                ct.byref(length),
             ),
             "SMO_getSystemSeries",
         )
@@ -777,7 +888,10 @@ class SWMMResults:
         """
         self._check_period(period)
         return self._value_array(
-            self._lib.SMO_getSubcatchAttribute, period, int(attr), "SMO_getSubcatchAttribute"
+            self._lib.SMO_getSubcatchAttribute,
+            period,
+            self._check_attr("subcatchment", attr),
+            "SMO_getSubcatchAttribute",
         )
 
     def node_attribute(self, attr: NodeAttr, period: int) -> NDArray[np.float32]:
@@ -798,7 +912,10 @@ class SWMMResults:
         """
         self._check_period(period)
         return self._value_array(
-            self._lib.SMO_getNodeAttribute, period, int(attr), "SMO_getNodeAttribute"
+            self._lib.SMO_getNodeAttribute,
+            period,
+            self._check_attr("node", attr),
+            "SMO_getNodeAttribute",
         )
 
     def link_attribute(self, attr: LinkAttr, period: int) -> NDArray[np.float32]:
@@ -819,7 +936,10 @@ class SWMMResults:
         """
         self._check_period(period)
         return self._value_array(
-            self._lib.SMO_getLinkAttribute, period, int(attr), "SMO_getLinkAttribute"
+            self._lib.SMO_getLinkAttribute,
+            period,
+            self._check_attr("link", attr),
+            "SMO_getLinkAttribute",
         )
 
     # -- results: all attributes for one element at one period ----------
@@ -1037,7 +1157,7 @@ class SWMMResults:
         if element_type == "system":
             series = self.system_series(cast("SystemAttr", attr))
             return pd.DataFrame({attr.name: series}, index=self.times64)
-        names, panel = self._panel(element_type, int(attr))
+        names, panel = self._panel(element_type, self._check_attr(element_type, attr))
         return pd.DataFrame(panel, index=self.times64, columns=names)
 
     def to_xarray(
@@ -1079,7 +1199,7 @@ class SWMMResults:
         names: list[str] = []
         data_vars = {}
         for a in chosen:
-            names, panel = self._panel(element_type, int(a))
+            names, panel = self._panel(element_type, self._check_attr(element_type, a))
             data_vars[a.name] = (["time", element_type], panel)
         return xr.Dataset(data_vars, coords={"time": self.times64, element_type: names})
 

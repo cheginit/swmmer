@@ -6,7 +6,7 @@ from datetime import datetime
 
 import pytest
 
-from swmmer import build_nrcs_hyetograph, duration_hours
+from swmmer import build_nrcs_hyetograph, duration_hours, write_rain_dat
 
 
 @pytest.mark.parametrize(
@@ -27,6 +27,7 @@ def test_hyetograph_conserves_and_terminates():
     assert len(hyeto.times) == len(hyeto.intensity)
     assert (hyeto.intensity >= 0).all()
     assert hyeto.intensity[-1] == 0.0  # rain stops cleanly
+    assert hyeto.intensity.sum() * 6 / 60 == pytest.approx(150.0)
 
 
 def test_hyetograph_accepts_datetime_start():
@@ -50,3 +51,21 @@ def test_hyetograph_non_24h_duration_is_stretched():
     hyeto = build_nrcs_hyetograph(50.0, duration="12-hr", dt_min=6)
     span_h = (hyeto.times[-1] - hyeto.times[0]).total_seconds() / 3600.0
     assert span_h == pytest.approx(12.0)
+
+
+def test_duration_hours_rejects_a_label_without_a_number():
+    with pytest.raises(ValueError, match="Unrecognized duration label"):
+        duration_hours("-24-hr")
+
+
+def test_hyetograph_rejects_fractional_minutes():
+    with pytest.raises(ValueError, match="whole number of minutes"):
+        build_nrcs_hyetograph(100.0, dt_min=2.5)
+
+
+def test_rain_dat_keeps_small_intensities(tmp_path):
+    hyeto = build_nrcs_hyetograph(0.004)
+    dat = write_rain_dat(hyeto, tmp_path / "tiny.dat")
+    written = [float(line.split()[-1]) for line in dat.read_text().splitlines()]
+    dt_h = 6 / 60
+    assert sum(written) * dt_h == pytest.approx(0.004, rel=1e-3)

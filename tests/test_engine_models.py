@@ -1,0 +1,304 @@
+"""Generated models run through the engine: SWMM must accept every section we write."""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from swmmer import (
+    SWMMInputGenerator,
+    SWMMOptions,
+    build_nrcs_hyetograph,
+    run_swmm,
+    write_rain_dat,
+)
+from swmmer.defaults import GroundwaterDefaults, RaingageDefaults
+
+
+def build_model(**sections: Any) -> SWMMInputGenerator:
+    """A one-subcatchment, one-conduit model; ``sections`` replace or add generator sections."""
+    kwargs: dict[str, Any] = {
+        "options": SWMMOptions(start_date="01/01/2000", end_date="01/02/2000", end_time="06:00:00"),
+        "subcatchments": {
+            "S1": {
+                "raingage": "RG1",
+                "outlet": "J1",
+                "area": 1.0,
+                "perc_imperv": 50,
+                "width": 100,
+                "perc_slope": 1,
+            }
+        },
+        "junctions": {"J1": {"invert_elev": 10, "max_depth": 3}},
+        "outfalls": {"O1": {"invert_elev": 9}},
+        "conduits": {"C1": {"inlet_node": "J1", "outlet_node": "O1", "length": 100}},
+        "xsections": {"C1": {"geom1": 0.5}},
+    }
+    kwargs.update(sections)
+    return SWMMInputGenerator(**kwargs)
+
+
+def run_model(gen: SWMMInputGenerator, tmp_path: Path) -> str:
+    """Generate and run ``gen``; return the report text (raises when SWMM rejects it)."""
+    rpt, _ = run_swmm(gen.generate(tmp_path / "model.inp"))
+    return rpt.read_text()
+
+
+def report_value(rpt: str, label: str, column: int = 1) -> float:
+    """The ``column``-th numeric value on the report line starting with ``label``."""
+    line = next(ln for ln in rpt.splitlines() if ln.strip().startswith(label))
+    return float(re.findall(r"-?\d+\.\d+", line)[column])
+
+
+def test_timeseries_with_datetime_rows_run_in_the_engine(tmp_path):
+    hyeto = build_nrcs_hyetograph(100.0, dt_min=6)
+    gen = build_model(
+        raingages={"RG1": {"format": "INTENSITY", "interval": "0:06", "source": "TIMESERIES"}},
+        timeseries={
+            "RG1": {"times": hyeto.times, "values": hyeto.intensity.tolist()},
+        },
+    )
+    rpt = run_model(gen, tmp_path)
+    assert report_value(rpt, "Total Precipitation") == 100.0
+
+
+def test_timeseries_list_rows_format_datetimes(tmp_path):
+    from datetime import datetime
+
+    gen = build_model(
+        timeseries={
+            "A": [(datetime(2000, 1, 1, 6, 30), 1.5)],
+            "B": [("01/01/2000", "06:30", 2.5)],
+        },
+    )
+    text = gen.generate(tmp_path / "ts.inp").read_text()
+    rows = text.split("[TIMESERIES]")[1].splitlines()
+    assert [r.split() for r in rows if r.strip() and not r.startswith(";")] == [
+        ["A", "01/01/2000", "06:30:00", "1.5"],
+        ["B", "01/01/2000", "06:30", "2.5"],
+    ]
+
+
+def test_hyetograph_raingage_props_match_the_written_rain_file(tmp_path):
+    hyeto = build_nrcs_hyetograph(100.0, dt_min=6)
+    dat = write_rain_dat(hyeto, tmp_path / "rain.dat")
+    props = hyeto.raingage_props(dat)
+    assert props["interval"] == "0:06"
+    rpt = run_model(build_model(raingages={"RG1": props}), tmp_path)
+    assert report_value(rpt, "Total Precipitation") == pytest.approx(100.0, rel=1e-3)
+
+
+def test_default_raingage_format_is_volume():
+    assert RaingageDefaults().format == "VOLUME"
+
+
+def test_default_groundwater_row_runs_in_the_engine(tmp_path):
+    gen = build_model(
+        raingages={"RG1": {"format": "INTENSITY", "interval": "0:06", "source": "TIMESERIES"}},
+        timeseries={"RG1": [(datetime(2000, 1, 1), 0.0)]},
+        aquifers={"AQ": {}},
+        groundwater={"S1": {"aquifer": "AQ", "node": "J1", "esurf": 20}},
+    )
+    run_model(gen, tmp_path)
+
+
+def test_groundwater_columns_stay_aligned_when_a_middle_one_is_set():
+    row = GroundwaterDefaults().to_inp_row("S1", aquifer="AQ", node="J1", ebot=3)
+    assert row.split()[10:] == ["*", "3", "*", "*"]
+
+
+def _rain_free(**sections):
+    return build_model(
+        raingages={"RG1": {"format": "INTENSITY", "interval": "0:06", "source": "TIMESERIES"}},
+        timeseries={"RG1": [(datetime(2000, 1, 1), 0.0)]},
+        **sections,
+    )
+
+
+def test_tabular_outlet_runs_in_the_engine(tmp_path):
+    gen = _rain_free(
+        conduits={},
+        xsections={},
+        curves={"CRV": {"Type": "Rating", "X-Values": [0, 1, 2], "Y-Values": [0, 5, 10]}},
+        outlets={
+            "OL1": {
+                "inlet_node": "J1",
+                "outlet_node": "O1",
+                "outlet_type": "TABULAR/DEPTH",
+                "qcoeff": "CRV",
+            }
+        },
+    )
+    run_model(gen, tmp_path)
+
+
+def _conduit_row(text):
+    block = text.split("[CONDUITS]")[1].split("\n[", maxsplit=1)[0]
+    return next(ln.split() for ln in block.splitlines() if ln.startswith("C1"))
+
+
+def test_elevation_offsets_default_to_the_node_inverts(tmp_path):
+    gen = _rain_free(
+        options=SWMMOptions(
+            start_date="01/01/2000", end_date="01/01/2000", link_offsets="ELEVATION"
+        ),
+        junctions={"J1": {"invert_elev": -5, "max_depth": 3}},
+        outfalls={"O1": {"invert_elev": -5.5}},
+    )
+    rpt = run_model(gen, tmp_path)
+    assert not re.search(r"WARNING 0[345]", rpt)
+    text = gen.generate(tmp_path / "model.inp").read_text()
+    assert _conduit_row(text)[5:7] == ["*", "*"]
+
+
+def test_elevation_offsets_keep_caller_values(tmp_path):
+    gen = _rain_free(
+        options=SWMMOptions(
+            start_date="01/01/2000", end_date="01/01/2000", link_offsets="ELEVATION"
+        ),
+        conduits={"C1": {"inlet_node": "J1", "outlet_node": "O1", "length": 100, "InOffset": 1}},
+    )
+    text = gen.generate(tmp_path / "model.inp").read_text()
+    assert _conduit_row(text)[5:7] == ["1", "*"]
+
+
+def test_weir_without_xsection_runs_in_the_engine(tmp_path):
+    gen = _rain_free(
+        conduits={},
+        xsections={},
+        weirs={"W1": {"inlet_node": "J1", "outlet_node": "O1"}},
+    )
+    run_model(gen, tmp_path)
+
+
+def test_default_weir_xsection_is_converted_for_us_models(tmp_path):
+    def xsection_row(units):
+        gen = _rain_free(
+            options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000", flow_units=units),
+            conduits={},
+            xsections={},
+            weirs={"W1": {"inlet_node": "J1", "outlet_node": "O1"}},
+        )
+        block = gen.generate(tmp_path / f"{units}.inp").read_text().split("[XSECTIONS]")[1]
+        return next(ln.split() for ln in block.splitlines() if ln.startswith("W1"))
+
+    assert xsection_row("LPS")[1:4] == ["RECT_OPEN", "1", "1"]
+    assert [float(v) for v in xsection_row("CFS")[2:4]] == pytest.approx(
+        [3.28084, 3.28084], rel=1e-4
+    )
+
+
+def test_patterns_tags_dwf_and_map_sections_run_in_the_engine(tmp_path):
+    gen = _rain_free(
+        dwf={"J1": {"Baseline": 1.0, "Patterns": "P1"}},
+        patterns={"P1": {"Type": "HOURLY", "Multipliers": [1.0] * 24}},
+        tags={"J1": {"ElementType": "Node", "Tag": "inlet"}},
+        coordinates={"J1": {"x": 0.0, "y": 0.0}, "O1": {"x": 100.0, "y": 0.0}},
+        vertices={"C1": [(50.0, 5.0)]},
+        polygons={"S1": [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]},
+    )
+    run_model(gen, tmp_path)
+
+
+def _section_row(text, section, name):
+    block = text.split(f"[{section}]")[1].split("\n[", maxsplit=1)[0]
+    return next(ln.split() for ln in block.splitlines() if ln.startswith(name))
+
+
+@pytest.mark.parametrize(
+    ("section", "link", "column", "props"),
+    [
+        ("ORIFICES", "orifices", 4, {}),
+        ("WEIRS", "weirs", 4, {}),
+        ("OUTLETS", "outlets", 3, {"qcoeff": 1.0}),
+    ],
+)
+def test_regulator_offsets_default_to_the_node_invert_in_elevation_mode(
+    tmp_path, section, link, column, props
+):
+    gen = _rain_free(
+        options=SWMMOptions(
+            start_date="01/01/2000", end_date="01/01/2000", link_offsets="ELEVATION"
+        ),
+        junctions={"J1": {"invert_elev": -5, "max_depth": 3}},
+        outfalls={"O1": {"invert_elev": -5.5}},
+        conduits={},
+        xsections={},
+        **{link: {"R1": {"inlet_node": "J1", "outlet_node": "O1", **props}}},
+    )
+    rpt = run_model(gen, tmp_path)
+    assert not re.search(r"WARNING 0[345]", rpt)
+    text = gen.generate(tmp_path / "model.inp").read_text()
+    assert _section_row(text, section, "R1")[column] == "*"
+    given = {"orifices": "crest_height", "weirs": "crest_height", "outlets": "outflow_height"}
+    gen = _rain_free(
+        options=SWMMOptions(
+            start_date="01/01/2000", end_date="01/01/2000", link_offsets="ELEVATION"
+        ),
+        junctions={"J1": {"invert_elev": -5, "max_depth": 3}},
+        outfalls={"O1": {"invert_elev": -5.5}},
+        conduits={},
+        xsections={},
+        **{link: {"R1": {"inlet_node": "J1", "outlet_node": "O1", given[link]: 2.0, **props}}},
+    )
+    text = gen.generate(tmp_path / "given.inp").read_text()
+    assert _section_row(text, section, "R1")[column] == "2"
+
+
+@pytest.mark.parametrize(
+    "weir_type", ["TRANSVERSE", "SIDEFLOW", "ROADWAY", "V-NOTCH", "TRAPEZOIDAL"]
+)
+@pytest.mark.parametrize("xsections", [{}, {"W1": {}}])
+def test_weir_of_every_type_without_xsection_runs_in_the_engine(tmp_path, weir_type, xsections):
+    gen = _rain_free(
+        conduits={},
+        xsections=xsections,
+        weirs={"W1": {"inlet_node": "J1", "outlet_node": "O1", "weir_type": weir_type}},
+    )
+    run_model(gen, tmp_path)
+
+
+def test_pump_without_a_curve_is_an_ideal_pump_in_the_engine(tmp_path):
+    gen = _rain_free(
+        conduits={},
+        xsections={},
+        pumps={"P1": {"inlet_node": "J1", "outlet_node": "O1"}},
+    )
+    run_model(gen, tmp_path)
+    text = gen.generate(tmp_path / "model.inp").read_text()
+    assert _section_row(text, "PUMPS", "P1")[1:4] == ["J1", "O1", "*"]
+
+
+def test_lowercase_keywords_pick_the_matching_row_layout(tmp_path):
+    hyeto = build_nrcs_hyetograph(100.0, dt_min=6)
+    dat = write_rain_dat(hyeto, tmp_path / "rain.dat")
+    gen = build_model(
+        raingages={"RG1": {**hyeto.raingage_props(dat), "source": "file"}},
+        conduits={},
+        xsections={},
+        curves={
+            "CRV": {"Type": "Rating", "X-Values": [0, 1, 2], "Y-Values": [0, 5, 10]},
+            "STO": {"Type": "Storage", "X-Values": [0, 3], "Y-Values": [10, 10]},
+        },
+        storage={
+            "ST1": {
+                "invert_elev": 9,
+                "max_depth": 3,
+                "storage_curve": "tabular",
+                "coefficient": "STO",
+            }
+        },
+        outlets={
+            "OL1": {
+                "inlet_node": "J1",
+                "outlet_node": "O1",
+                "outlet_type": "tabular/depth",
+                "qcoeff": "CRV",
+            }
+        },
+    )
+    run_model(gen, tmp_path)

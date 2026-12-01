@@ -146,6 +146,19 @@ def _parse_links(
     return links
 
 
+def _parse_xsections(sec: _Rows) -> dict[str, dict[str, Any]]:
+    """Parse [XSECTIONS] heights; IRREGULAR and STREET rows carry an identifier, so are skipped."""
+    out: dict[str, dict[str, Any]] = {}
+    for r in sec.get("XSECTIONS", []):
+        if len(r) < 3 or r[1].upper() in {"IRREGULAR", "STREET"}:
+            continue
+        try:
+            out[r[0]] = {"shape": r[1], "height": float(r[2])}
+        except ValueError:
+            continue
+    return out
+
+
 def _parse_subcatchments(sec: _Rows) -> dict[str, dict[str, Any]]:
     """Parse subcatchments and attach their [Polygons] rings."""
     subs: dict[str, dict[str, Any]] = {}
@@ -185,11 +198,7 @@ def read_inp(path: str | Path) -> InpData:
         nodes=_parse_nodes(sec, coords),
         links=_parse_links(sec, coords, verts),
         subcatchments=_parse_subcatchments(sec),
-        xsections={
-            r[0]: {"shape": r[1], "height": float(r[2])}
-            for r in sec.get("XSECTIONS", [])
-            if len(r) >= 3
-        },
+        xsections=_parse_xsections(sec),
     )
 
 
@@ -393,6 +402,10 @@ def plot_profile(
     data = inp if isinstance(inp, InpData) else read_inp(inp)
     plt = _require_mpl()
     path = _downstream_path(data, start_node, end_node)
+    missing = [name for name in path if name not in data.nodes]
+    if missing:
+        msg = f"cannot draw the profile: no coordinates or node row for {missing}"
+        raise ValueError(msg)
 
     link_by_ends = {
         (link["from_node"], link["to_node"]): (name, link) for name, link in data.links.items()
