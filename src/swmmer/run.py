@@ -421,6 +421,14 @@ def run_swmm(
     return rpt, out
 
 
+def _decode_name(raw: bytes) -> str:
+    """Decode an element name from the output file: UTF-8, else Latin-1 per name."""
+    try:
+        return raw.decode()
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")
+
+
 class SWMMResults:
     """Reader for a SWMM binary ``.out`` file via ``libswmm-output`` (ctypes).
 
@@ -719,8 +727,12 @@ class SWMMResults:
                     ),
                     "SMO_getElementName",
                 )
-                mapping[cast("bytes", name_p.value).decode()] = i
+                name = _decode_name(cast("bytes", name_p.value))
                 self._lib.SMO_freeMemory(ct.cast(name_p, ct.c_void_p))
+                if name in mapping:
+                    msg = f"Two elements decode to the name {name!r}, one as UTF-8, one as Latin-1."
+                    raise ValueError(msg)
+                mapping[name] = i
             self._names[element_type] = mapping
         return self._names[element_type]
 
