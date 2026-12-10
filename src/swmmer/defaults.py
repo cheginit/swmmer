@@ -185,9 +185,10 @@ class SWMMOptions:
     infiltration: InfiltrationType = "HORTON"
     flow_routing: FlowRouting = "DYNWAVE"
     link_offsets: LinkOffsets = "DEPTH"
-    # MIN_SLOPE enforces a minimum conduit slope; SWMM overrides computed
-    # slopes below this threshold.  A non-zero value stabilizes flat-terrain
+    # Minimum conduit slope in m/m (rise over run); SWMM raises the magnitude of
+    # any flatter slope to this value.  A non-zero value stabilizes flat-terrain
     # routing by preventing numerical issues with near-horizontal pipes.
+    # to_inp_section converts it to the percent SWMM reads.
     min_slope: float = 0.001
     allow_ponding: bool = False
     skip_steady_state: bool = False
@@ -385,6 +386,8 @@ class SWMMOptions:
         for py_name, swmm_name in self._field_to_swmm.items():
             value = getattr(self, py_name)
             if value is not None:
+                if py_name == "min_slope":
+                    value *= 100  # SWMM reads MIN_SLOPE in percent
                 lines.append(f"{swmm_name:<20} {_format_value(value)}")
         return "\n".join(lines)
 

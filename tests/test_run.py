@@ -10,7 +10,16 @@ from pathlib import Path
 
 import pytest
 
-from swmmer import LinkAttr, NodeAttr, SWMMResults, SystemAttr, find_engine, run, run_swmm
+from swmmer import (
+    LinkAttr,
+    NodeAttr,
+    SWMMOptions,
+    SWMMResults,
+    SystemAttr,
+    find_engine,
+    run,
+    run_swmm,
+)
 
 _EXAMPLE1 = Path(__file__).parent / "data" / "swmmer" / "test_example1.inp"
 
@@ -230,3 +239,25 @@ def test_results_refuse_two_names_that_decode_alike(tmp_path):
     _, out = run_swmm(inp)
     with SWMMResults(out) as res, pytest.raises(ValueError, match="decode to the name"):
         res.node_names
+
+
+def _min_slope_line() -> str:
+    section = SWMMOptions(start_date="01/01/1998", end_date="01/02/1998").to_inp_section()
+    return next(ln for ln in section.splitlines() if ln.startswith("MIN_SLOPE"))
+
+
+def test_min_slope_is_written_in_percent():
+    assert _min_slope_line().split() == ["MIN_SLOPE", "0.1"]
+
+
+def test_engine_applies_the_min_slope_floor(tmp_path):
+    # Node 10 at the elevation of node 9 makes conduit 1 flat; the 0.001 m/m floor is 0.1 %.
+    text = _EXAMPLE1.read_text().replace("MIN_SLOPE            0\n", _min_slope_line() + "\n")
+    text = re.sub(r"(?m)^10 (\s+)995 ", r"10 \g<1>1000", text).replace(
+        "INPUT      NO", "INPUT      YES"
+    )
+    inp = tmp_path / "flat.inp"
+    inp.write_text(text)
+    rpt, _ = run_swmm(inp)
+    rows = [ln.split() for ln in rpt.read_text().splitlines() if "CONDUIT" in ln]
+    assert float(next(r for r in rows if r[0] == "1")[5]) >= 0.1
