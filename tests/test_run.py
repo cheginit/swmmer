@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import gc
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -206,3 +207,26 @@ def test_progress_run_stops_the_engine_when_interrupted(monkeypatch):
     with pytest.raises(KeyboardInterrupt):
         run._run_with_progress(["engine"], Path("model.inp"))
     assert children[0].poll() is not None
+
+
+def test_results_read_latin1_element_names(tmp_path):
+    inp = tmp_path / "latin1.inp"
+    # Node 23 becomes a non-ASCII name; the engine copies the file's bytes to the output.
+    text = re.sub(r"(?<!\S)23(?!\S)", "R\u00dcB_23", _EXAMPLE1.read_text())
+    inp.write_bytes(text.encode("latin-1"))
+    _, out = run_swmm(inp)
+    with SWMMResults(out) as res:
+        assert "R\u00dcB_23" in res.node_names
+        assert res.node_series("R\u00dcB_23", NodeAttr.DEPTH).size > 0
+        assert res.node_series("24", NodeAttr.DEPTH).size > 0
+
+
+def test_results_refuse_two_names_that_decode_alike(tmp_path):
+    inp = tmp_path / "mixed.inp"
+    # Node 23 gets the Latin-1 bytes of a name and node 24 the UTF-8 bytes of the same name.
+    text = re.sub(r"(?<!\S)23(?!\S)", "Pr\u00e9", _EXAMPLE1.read_text())
+    text = re.sub(r"(?<!\S)24(?!\S)", "Pr\u00c3\u00a9", text)
+    inp.write_bytes(text.encode("latin-1"))
+    _, out = run_swmm(inp)
+    with SWMMResults(out) as res, pytest.raises(ValueError, match="decode to the name"):
+        res.node_names
