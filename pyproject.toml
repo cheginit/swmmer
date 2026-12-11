@@ -514,13 +514,18 @@ commit_parsers = [
   { message = "^ci", skip = true },
   { message = "^build", skip = true },
   { message = "\\[skip ci\\]", skip = true },
-  { message = "^Merge", skip = true },
+  { message = "^[Mm]erge", skip = true },
 ]
 protect_breaking_commits = true
 filter_commits = false
-tag_pattern = "v[0-9].*"
+# Only final versions count, so a final's notes start at the previous final, past any rc.
+tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
 topo_order = false
 sort_commits = "newest"
+
+[tool.git-cliff.remote.github]
+owner = "cheginit"
+repo = "swmmer"
 
 [tool.jupytext]
 formats = "ipynb,py:percent"
