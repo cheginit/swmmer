@@ -8,13 +8,12 @@ problems entirely.
 
 The attribute enums and the by-name element lookup mirror the official EPA
 ``epaswmm`` package's ``Output`` API (which wraps this same C library via
-Cython); the only deliberate difference is that the series accessors return
-NumPy arrays aligned to :attr:`SWMMResults.times` rather than
-``{datetime: value}`` maps.
+Cython), except that the series accessors return NumPy arrays aligned to
+:attr:`SWMMResults.times` where ``epaswmm`` returns ``{datetime: value}`` maps.
 
 Examples
 --------
-Results are exposed per element *by name*, so downstream code can pull just the
+Results are exposed per element *by name*, so downstream code can pull only the
 series it needs for a specific node or link::
 
     from swmmer import SWMMResults, SystemAttr, run_swmm
@@ -79,16 +78,16 @@ class NodeAttr(IntEnum):
 
     DEPTH = 0  # water depth above invert (ft or m)
     HEAD = 1  # hydraulic head / water-surface elevation (ft or m)
-    VOLUME = 2  # stored + ponded volume (ft3 or m3) -- storage nodes
+    VOLUME = 2  # stored and ponded volume (ft3 or m3)
     LATERAL_INFLOW = 3  # runoff + external inflow (flow units)
-    TOTAL_INFLOW = 4  # lateral + upstream inflow (flow units) -- node inflow
+    TOTAL_INFLOW = 4  # lateral and upstream inflow (flow units)
     FLOODING = 5  # surface flooding / overflow (flow units)
 
 
 class LinkAttr(IntEnum):
     """Link result attributes (``SMO_linkAttribute``)."""
 
-    FLOW = 0  # flow rate (flow units) -- e.g. conduit / outlet discharge
+    FLOW = 0  # flow rate (flow units)
     DEPTH = 1  # flow depth (ft or m)
     VELOCITY = 2  # flow velocity (ft/s or m/s)
     VOLUME = 3  # stored volume (ft3 or m3)
@@ -172,7 +171,7 @@ def _bundled_engine() -> Path | None:
 
     The ``_engine`` path filter is essential: the package also installs a
     ``runswmm`` console-script launcher, and matching it here would make the
-    launcher resolve (and exec) itself — infinite recursion.
+    launcher run itself forever.
     """
     here = Path(__file__).resolve().parent / "_engine" / "bin"
     for name in ("runswmm", "runswmm.exe"):
@@ -232,9 +231,8 @@ def find_engine() -> Path:
 def _runswmm_cli() -> None:  # pyright: ignore[reportUnusedFunction]  # console-script entry point
     """Console-script shim: forward CLI args to the bundled ``runswmm`` engine.
 
-    Installed as the ``runswmm`` entry point so the bundled engine — which lives
-    inside the package and is otherwise not on ``PATH`` — can be invoked directly
-    from the shell, e.g. ``runswmm model.inp model.rpt model.out``.
+    Installed as the ``runswmm`` entry point, which puts the engine inside the package
+    on ``PATH``: ``runswmm model.inp model.rpt model.out``.
     """
     import sys
 
@@ -299,8 +297,7 @@ def _run_with_progress(cmd: list[str], inp: Path) -> None:
         try:
             with tqdm(total=100, bar_format="{percentage:3.0f}%|{bar}|") as bar:
                 buf = ""
-                # read(1) so we can split on \r (the progress line is a single
-                # \n-line refreshed via \r); the engine's output is tiny, so per-char is fine.
+                # Per character, to split the progress line SWMM redraws with \r.
                 for ch in iter(lambda: stdout.read(1), ""):
                     if ch in "\r\n":
                         match = re.search(r"([\d.]+)%", buf)
@@ -368,7 +365,7 @@ def run_swmm(
         Path to the ``runswmm`` executable; auto-located via :func:`find_engine`
         when omitted.
     quiet : bool, default True
-        Capture the engine's stdout/stderr instead of streaming it.  Ignored
+        Capture the engine's stdout and stderr; False streams them.  Ignored
         when ``progress_bar`` is set (that path consumes stdout for the bar).
     progress_bar : bool, default False
         Show a tqdm progress bar driven by the engine's own progress output.
@@ -467,10 +464,9 @@ class SWMMResults:
     RAM (one element series, or one period snapshot, at a time).  Two scale tips:
     prefer ``times_hours`` / ``times64`` over ``times`` for long runs (``times``
     builds one Python ``datetime`` per period); and for bulk extraction across
-    many elements, iterate periods with the ``*_attribute`` snapshots (contiguous
-    reads) rather than calling ``*_series`` per element (one strided pass over the
-    file each).  Materializing the full ``elements x periods`` matrix can exhaust
-    memory -- that is on the caller, not the reader.
+    many elements, iterate periods with the ``*_attribute`` snapshots, which read
+    contiguously, since ``*_series`` makes one strided pass over the file per
+    element.  The full ``elements x periods`` matrix can exhaust memory.
 
     Attributes
     ----------
@@ -541,9 +537,8 @@ class SWMMResults:
             ct.POINTER(p_double),
             p_int,
         ]
-        # (handle, periodIndex, attr-or-elementIndex, float**, int*) -- the
-        # attribute (one attr, all elements) and result (one element, all attrs)
-        # calls share this signature.
+        # (handle, periodIndex, attr or elementIndex, float**, int*), shared by the
+        # attribute (all elements) and result (all attributes) calls.
         snapshot_sig = [ct.c_void_p, ct.c_int, ct.c_int, ct.POINTER(p_float), p_int]
         lib.SMO_getSubcatchAttribute.argtypes = snapshot_sig
         lib.SMO_getNodeAttribute.argtypes = snapshot_sig
@@ -658,8 +653,7 @@ class SWMMResults:
     def _to_array(self, arr: object, length: int) -> NDArray[np.float32]:
         """Copy a native ``float*``/length buffer into an owned ``float32`` array.
 
-        SWMM stores results as 32-bit floats (``REAL4``), so this preserves the
-        native dtype -- no widening to ``float64``.
+        SWMM stores results as 32-bit floats (``REAL4``), and this keeps them so.
         """
         vals = np.ctypeslib.as_array(arr, shape=(length,)).astype(np.float32)
         self._lib.SMO_freeMemory(arr)
@@ -736,11 +730,8 @@ class SWMMResults:
     def times_hours(self) -> NDArray[np.float64]:
         """Reporting times as hours from :attr:`start_date` (length ``n_periods``).
 
-        Read from the file's stored per-period dates (``SMO_getDateSeries``), so it
-        reflects the actual reporting grid: SWMM interpolates its variable routing
-        step onto the fixed reporting step, so the grid is uniform, but this reads
-        it rather than assuming it.  Cheap and cached -- prefer this (or
-        :attr:`times64`) over :attr:`times` for long simulations.
+        Read from the file's stored per-period dates (``SMO_getDateSeries``).  Cached;
+        prefer this or :attr:`times64` over :attr:`times` for long simulations.
         """
         hours = (self._date_nums() - self._start_date_num) * 24.0
         hours.flags.writeable = False  # cached, so shared by every caller
@@ -750,8 +741,8 @@ class SWMMResults:
     def times64(self) -> NDArray[np.datetime64]:
         """Reporting timestamps as a ``datetime64[s]`` array (length ``n_periods``).
 
-        The low-memory, vectorized alternative to :attr:`times`: ~8 bytes per
-        period instead of a Python :class:`~datetime.datetime` object each.
+        The low-memory, vectorized alternative to :attr:`times`: 8 bytes per
+        period, where :attr:`times` holds a Python :class:`~datetime.datetime` each.
         """
         seconds = np.rint(self._date_nums() * 86400.0).astype("int64")
         stamps = np.datetime64("1899-12-30", "s") + seconds.astype("timedelta64[s]")
@@ -766,8 +757,8 @@ class SWMMResults:
     def times(self) -> list[datetime]:
         """Reporting timestamps as :class:`~datetime.datetime` objects.
 
-        Read from the file's stored per-period dates (authoritative).  This materializes one
-        Python object per period -- for long runs prefer :attr:`times_hours` or
+        Read from the file's stored per-period dates (authoritative).  It holds one
+        Python object per period; for long runs prefer :attr:`times_hours` or
         :attr:`times64`.
 
         Returns
@@ -1174,8 +1165,8 @@ class SWMMResults:
     def _panel(self, element_type: str, attr: int) -> tuple[list[str], NDArray[np.float32]]:
         """Build a ``(n_periods, n_elements)`` panel for one attribute via period snapshots.
 
-        Reads one contiguous period record per call (good I/O locality) and fills
-        a preallocated ``float32`` array -- the efficient axis for a full panel.
+        Reads one contiguous period record per call into a preallocated ``float32``
+        array.
         """
         _, names_attr, fn_name = _ELEMENT_INFO[element_type]
         names: list[str] = getattr(self, names_attr)

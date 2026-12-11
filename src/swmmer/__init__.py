@@ -65,14 +65,10 @@ try:
 except PackageNotFoundError:
     __version__ = "0.0.0+unknown"
 
-# ---------------------------------------------------------------------------
-# Lazy public API: heavy imports are deferred until first access.  The
-# TYPE_CHECKING block above gives pyright/mypy full visibility without
-# executing any imports at runtime.
-# ---------------------------------------------------------------------------
+# Public names import on first access; the TYPE_CHECKING block serves type checkers.
 
 _LAZY_IMPORTS: dict[str, tuple[str, str | None]] = {
-    # Submodules (consumers do ``from swmmer import storms`` / ``plot``)
+    # Submodules
     "storms": ("swmmer.storms", None),
     "plot": ("swmmer.plot", None),
     # Element defaults + options
@@ -195,10 +191,7 @@ def __getattr__(name: str) -> object:
     raise AttributeError(msg)
 
 
-# ---------------------------------------------------------------------------
-# Eager-import override: set EAGER_IMPORT=1 (any non-"0"/non-empty value) to
-# load all lazy members immediately.  Useful in CI and for profiling.
-# ---------------------------------------------------------------------------
+# EAGER_IMPORT set to anything but "" or "0" imports every public name at once.
 if os.environ.get("EAGER_IMPORT", "") not in ("", "0"):
     for _name in _LAZY_IMPORTS:
         __getattr__(_name)

@@ -76,7 +76,6 @@ def _write_section_header(f: TextIO, section_name: str, columns: list[str] | Non
     f.write(f"\n[{section_name}]\n")
     if columns:
         # Format: ;;Name        Column1      Column2      Column3
-        # First column gets special treatment (no padding before it)
         header_parts = [f";;{columns[0]}", *(f"{col}" for col in columns[1:])]
         f.write(" ".join(f"{part:<16}" for part in header_parts).rstrip() + "\n")
 
@@ -325,7 +324,7 @@ class SWMMInputGenerator:
         for name, props in self.storage.items():
             given = {"Coefficient", "coefficient"} & set(props)
             exponent = float(props.get("Exponent", props.get("exponent", defaults.exponent)))
-            # The default area converts as length**(2 - exponent), not as an area.
+            # The coefficient of area = c * depth**exponent scales by length**(2 - exponent).
             extra = {} if given else {"coefficient": defaults.coefficient / scale**exponent}
             f.write(defaults.to_inp_row(name, **extra, **props) + "\n")
 
@@ -509,7 +508,6 @@ class SWMMInputGenerator:
                 _reject_unknown(
                     "timeseries", name, data, {"File", "file", "Times", "times", "Values", "values"}
                 )
-                # Check if this is a FILE reference
                 if "File" in data or "file" in data:
                     filename = data.get("File", data.get("file", ""))
                     f.write(f'{name:<16} FILE "{filename}"\n')

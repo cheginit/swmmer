@@ -174,10 +174,8 @@ def _parse_swmm_datetime(date_str: str, time_str: str) -> datetime:
     return datetime.strptime(f"{date_str} {time_str}", "%m/%d/%Y %H:%M:%S")  # noqa: DTZ007
 
 
-# Enumerated OPTIONS fields and their allowed values, derived from the Literal
-# aliases.  Validated in SWMMOptions.__post_init__ so a typo fails immediately
-# with a clear message instead of producing an .inp SWMM later rejects (pydantic
-# no longer guards these now that SWMMOptions is a plain dataclass).
+# Allowed values of the enumerated OPTIONS fields, from the Literal aliases;
+# SWMMOptions.__post_init__ checks them.
 _OPTION_CHOICES: dict[str, tuple[str, ...]] = {
     "flow_units": get_args(FlowUnits),
     "infiltration": get_args(InfiltrationType),
@@ -203,10 +201,8 @@ class SWMMOptions:
     infiltration: InfiltrationType = "HORTON"
     flow_routing: FlowRouting = "DYNWAVE"
     link_offsets: LinkOffsets = "DEPTH"
-    # Minimum conduit slope in m/m (rise over run); SWMM raises the magnitude of
-    # any flatter slope to this value.  A non-zero value stabilizes flat-terrain
-    # routing by preventing numerical issues with near-horizontal pipes.
-    # to_inp_section converts it to the percent SWMM reads.
+    # In m/m; SWMM raises any flatter slope to it, which steadies routing on flat terrain.
+    # to_inp_section writes the percent SWMM reads.
     min_slope: float = 0.001
     allow_ponding: bool = False
     skip_steady_state: bool = False
@@ -228,30 +224,22 @@ class SWMMOptions:
     normal_flow_limited: NormalFlowLimited = "BOTH"
     force_main_equation: ForceMainEquation = "H-W"
     variable_step: float = 0.75
-    # SWMM short-conduit lengthening for stability: any conduit shorter than
-    # v · lengthening_step is internally lengthened.  Left at 0 (SWMM default):
-    # a non-zero value lets the time step grow, but DYNWAVE then can't iterate
-    # enough per step and routing continuity degrades.  Accuracy is preferred
-    # for a single design model over the runtime a larger step would save.
+    # SWMM's default of 0: lengthening short conduits lets the step grow, but DYNWAVE then
+    # iterates too little per step and continuity degrades.
     lengthening_step: float = 0.0
-    # SWMM-recommended dummy surface area at junctions (SWMM manual Sec.
-    # A.5), stabilizes DYNWAVE at tiny/shallow manholes that would
-    # otherwise see rapid level changes and fail iteration convergence.
-    # None leaves MIN_SURFAREA out, so SWMM applies its own 12.566 sq ft
-    # (1.167 m^2) whatever the flow units.
+    # Junction surface area that steadies DYNWAVE at shallow manholes (SWMM manual A.5).
+    # None leaves SWMM's 12.566 sq ft (1.167 m^2) in either unit system.
     min_surfarea: float | None = None
-    # Bump iteration cap from 8 to 20 to reduce "max trials exceeded"
-    # continuity errors at junctions with parallel orifice/weir links and
-    # frequent surcharging.
+    # SWMM's default of 8 leaves "max trials exceeded" continuity errors at surcharged
+    # junctions with parallel orifices and weirs.
     max_trials: int = 20
     head_tolerance: float = 0.0
     sys_flow_tol: float = 5.0
     lat_flow_tol: float = 5.0
     minimum_step: float = 0.5
     threads: int = 1
-    # SLOT = Preissmann slot method for pressurized pipe flow, far more stable
-    # than the default EXTRAN surcharge solver when pipes surcharge, and notably
-    # more robust on flat-terrain networks.
+    # The Preissmann slot is more stable than SWMM's default EXTRAN when pipes surcharge,
+    # above all on flat terrain.
     surcharge_method: SurchargeMethod | None = "SLOT"
 
     _field_to_swmm: ClassVar[dict[str, str]] = {
@@ -320,8 +308,8 @@ class SWMMOptions:
 
         START/END default to the rain's first/last timestamp; any ``start_date``/
         ``end_date`` in ``kwargs`` overrides (filled only when ``None``).  The
-        end is extended by ``sim_tail_hours`` so a post-storm recession (e.g.
-        a slow drawdown) is captured instead of truncated at the last rain step.
+        end is extended by ``sim_tail_hours`` so the run covers the recession
+        after the last rain step.
 
         Parameters
         ----------
@@ -566,8 +554,8 @@ class StorageDefaults:
     (additional depth above ``MaxDepth`` where water can pond on the surface
     before being lost to the flooding-loss term).  The optional trailing
     Green-Ampt columns (``psi``, ``ksat``, ``imd``) describe exfiltration
-    through the storage bottom, used when a storage unit drains by percolation
-    rather than gravity outflow.  When ``ksat`` is positive, the row is
+    through the storage bottom, used when a storage unit drains by percolation.
+    When ``ksat`` is positive, the row is
     extended with their values.
     """
 
@@ -578,7 +566,7 @@ class StorageDefaults:
     coefficient: float = 1000.0  # m^2 with the default exponent of 0
     exponent: float = 0.0
     constant: float = 0.0
-    ponded_area: float = 0.0  # SWMM SurDepth, above-MaxDepth ponding (not a planar area)
+    ponded_area: float = 0.0  # a depth: SWMM's SurDepth above MaxDepth
     evap_frac: float = 0.0
     psi: float = 0.0  # Green-Ampt suction head (mm)
     ksat: float = 0.0  # Green-Ampt saturated conductivity (mm/hr)
@@ -849,21 +837,13 @@ class WeirDefaults:
 
     weir_type: WeirType = "TRANSVERSE"
     crest_height: float = 0.0
-    # SI sharp-crested transverse-weir coefficient; ``SWMMInputGenerator``
-    # writes the US value (3.33) for US flow units.  This is only a fallback,
-    # used when a weir is written without an explicit ``disch_coeff``.
+    # SI sharp-crested transverse weir; US models get 3.33. Used when a weir sets none.
     disch_coeff: float = 1.84
     flap_gate: YesNo = "YES"
     end_con: float = 0.0
     end_coeff: float = 0.0
-    # Surcharge = YES tells SWMM to switch the weir to the orifice flow
-    # equation (Q = Cd*A*sqrt(2gH)) once it becomes fully submerged,
-    # instead of capping discharge at the free-weir rate.  Without this
-    # flag, a weir drowned by a parallel orifice oscillates across the
-    # crest every routing step because DYNWAVE sees an artificial flow
-    # plateau at the submerged weir.  The EPA SWMM Applications Manual §7.3
-    # (Rossman 2017) identifies Surcharge = YES as the standard fix for
-    # parallel orifice+weir structures sharing the same node pair.
+    # YES switches a submerged weir to the orifice equation; without it, a weir drowned by a
+    # parallel orifice oscillates every step (SWMM Applications Manual 7.3).
     surcharge: YesNo = "YES"
     # Opening written for a weir that has no explicit cross-section: RECT_OPEN,
     # TRIANGULAR (V-NOTCH, width is the top width), or TRAPEZOIDAL by weir type.
@@ -1428,7 +1408,6 @@ class RaingageDefaults:
             filename = overrides.get("filename", overrides.get("Filename", self.filename))
             station_id = overrides.get("station_id", overrides.get("StationID", self.station_id))
             rain_units = overrides.get("rain_units", overrides.get("RainUnits", self.rain_units))
-            # Quote the filename
             quoted_filename = f'"{filename}"' if not filename.startswith('"') else filename
             return f"{base} {quoted_filename}  {station_id} {rain_units}".rstrip()
         # TIMESERIES source

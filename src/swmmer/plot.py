@@ -1,8 +1,7 @@
 """Matplotlib plots of a SWMM model: network map and longitudinal profile.
 
 Parses geometry straight from a SWMM ``.inp`` (:func:`read_inp`) and draws it
-with matplotlib only — no geopandas/shapely — so the sole extra dependency is
-matplotlib (``pip install swmmer[plot]``).  Node/link/subcatchment values (e.g.
+with matplotlib, its only extra dependency (``pip install swmmer[plot]``).  Node/link/subcatchment values (e.g.
 peak flow or depth from :class:`swmmer.SWMMResults`) can be overlaid as colors.
 """
 
@@ -319,7 +318,7 @@ def _draw_links(ax: Axes, data: InpData, values: Mapping[str, float] | None, cma
 def _draw_nodes(
     ax: Axes, data: InpData, values: Mapping[str, float] | None, cmap: str, labels: bool
 ) -> None:
-    # One colour scale for every node type, matching the one colorbar.
+    # One color scale for every node type, matching the one colorbar.
     finite = [
         float(v) for n, v in (values or {}).items() if n in data.nodes and math.isfinite(float(v))
     ]

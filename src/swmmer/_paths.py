@@ -1,8 +1,7 @@
 """Internal helpers for validating user-supplied input/output paths.
 
-These centralize the trust-boundary checks the public API performs on file
-arguments so a clear, early error is raised instead of a cryptic failure deep
-inside the engine, the C library, or a file write.
+The public API checks its file arguments here, so a bad path raises before it
+reaches the engine, the C library, or a file write.
 """
 
 from __future__ import annotations
@@ -33,7 +32,7 @@ def resolve_input_file(path: str | Path, *, what: str = "file") -> Path:
     FileNotFoundError
         If ``path`` does not exist.
     IsADirectoryError
-        If ``path`` is a directory rather than a file.
+        If ``path`` is a directory.
 
     """
     p = Path(path)

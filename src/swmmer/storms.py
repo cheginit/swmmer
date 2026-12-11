@@ -3,21 +3,21 @@
 Distributes a total rainfall depth (e.g. the NOAA Atlas 14 24-hour point
 estimate) into a rainfall time series using the standard SCS dimensionless
 cumulative rainfall distributions, and writes it as a SWMM ``.dat`` rain file
-(``Format=INTENSITY``).  Pure and offline -- the depth lookup is the caller's
-job and is passed in as a number.
+(``Format=INTENSITY``).  It works offline: the caller looks up the depth and
+passes it as a number.
 
 NRCS rainfall-distribution type (NRCS TR-55, Appendix B):
 
-* **Type II** -- most of the continental US (the nationally "common" choice).
-* **Type III** -- Gulf of Mexico and Atlantic coastal areas, including the
+* **Type II**: most of the continental US.
+* **Type III**: Gulf of Mexico and Atlantic coastal areas, including the
   Florida peninsula, where tropical systems drop large 24-hour totals.
 
 Florida-focused models should use **Type III**; the type is configurable.
 
 The dimensionless cumulative fractions are the classic TP-149 / TR-55 24-hour
 ordinates shipped by HEC-HMS and HydroCAD (Type II reaches 0.663 of the
-24-hour depth by hour 12).  Do NOT "correct" the hour-12 value to the NEH-630
-0.476 variant -- they are different published tabulations.
+24-hour depth by hour 12).  NEH-630's hour-12 value of 0.476 belongs to a
+different published table.
 """
 
 from __future__ import annotations
