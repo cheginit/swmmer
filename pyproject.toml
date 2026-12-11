@@ -22,6 +22,7 @@ classifiers = [
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Topic :: Scientific/Engineering",
   "Typing :: Typed",
 ]
@@ -173,13 +174,13 @@ ninja = ">=1.11"
 llvm-openmp = "*"
 
 [tool.pixi.environments]
-dev = { features = [ "dev", "py314" ] }
+dev = { features = [ "dev", "py315" ] }
 test312 = { features = [ "test", "py312" ] }
-test314 = { features = [ "test", "py314" ] }
-typecheck = { features = [ "typecheck", "py314" ] }
+test315 = { features = [ "test", "py315" ] }
+typecheck = { features = [ "typecheck", "py315" ] }
 # The audit resolves for this Python, so lint stays on the floor, where backports install.
 lint = { features = [ "lint", "py312" ], no-default-feature = true }
-docs = { features = [ "docs", "py314" ], no-default-feature = true }
+docs = { features = [ "docs", "py315" ], no-default-feature = true }
 
 [tool.pixi.feature.dev.tasks]
 # Preview unreleased changes without writing to CHANGELOG.md
@@ -219,8 +220,8 @@ spell = "codespell -w"
 [tool.pixi.feature.py312.dependencies]
 python = "~=3.12.0"
 
-[tool.pixi.feature.py314.dependencies]
-python = "~=3.14.0"
+[tool.pixi.feature.py315.dependencies]
+python = "~=3.15.0"
 
 [tool.pixi.feature.test.tasks]
 test = "pytest"
@@ -395,6 +396,8 @@ min_confidence = 80
 
 [tool.pyproject-fmt]
 expand_tables = [ "tool.git-cliff", "tool.pixi" ]
+# The newest Python the classifiers list; CI tests it with test315.
+max_supported_python = "3.15"
 
 [tool.pyright]
 pythonVersion = "3.12"

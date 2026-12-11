@@ -75,15 +75,54 @@ jobs:
     - run: tar tzf dist/*.tar.gz
     # The sdist alone builds the engine: a wheel built from it runs Example 1.
     - run: uv build --wheel --out-dir sdist-wheel dist/*.tar.gz
-    - run: uv run --isolated --no-project --with sdist-wheel/*.whl python tests/smoketest.py
+    - run: uv run --isolated --no-project --python 3.15 --with sdist-wheel/*.whl python tests/smoketest.py
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: sdist
         path: dist/*.tar.gz
 
+  # Each wheel is py3-none, built and smoketested on 3.12; this runs it on 3.15, the
+  # newest Python it supports.
+  wheels-py315:
+    name: wheels on 3.15 - ${{ matrix.os }}
+    needs: [wheels]
+    runs-on: ${{ matrix.runs-on }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [linux-intel, linux-arm, macos-arm, macos-intel, windows]
+        include:
+        - os: linux-intel
+          runs-on: ubuntu-latest
+        - os: linux-arm
+          runs-on: ubuntu-24.04-arm
+        - os: macos-arm
+          runs-on: macos-latest
+        - os: macos-intel
+          runs-on: macos-15-intel
+        - os: windows
+          runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+      with:
+        name: wheels-${{ matrix.os }}
+        path: wheelhouse
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      with:
+        enable-cache: false
+    - run: uv run --isolated --no-project --python 3.15 --with wheelhouse/*.whl python tests/smoketest.py
+
   publish:
     name: Publish to PyPI
-    needs: [wheels, sdist]
+    needs: [wheels, wheels-py315, sdist]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     environment:
