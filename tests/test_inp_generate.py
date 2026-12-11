@@ -202,8 +202,8 @@ def test_explicit_unit_values_are_written_as_given(tmp_path: Path, flow_units):
 @pytest.mark.parametrize(
     ("flow_units", "storage", "geom1", "offsets", "aquifer"),
     [
-        ("CFS", (32.8084, 10763.9), 3.28084, (0.000328084,) * 2, (0.1, 15.0, 14.0, 0.002, 10.0)),
-        ("LPS", (10.0, 1000.0), 1.0, (0.0001,) * 2, (2.54, 4.572, 4.2672, 0.0508, 3.048)),
+        ("CFS", (32.8084, 10763.9), 3.28084, (0.0,) * 2, (0.1, 15.0, 14.0, 0.002, 10.0)),
+        ("LPS", (10.0, 1000.0), 1.0, (0.0,) * 2, (2.54, 4.572, 4.2672, 0.0508, 3.048)),
     ],
 )
 def test_storage_link_and_aquifer_defaults_follow_flow_units(
