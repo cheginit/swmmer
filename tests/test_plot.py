@@ -182,3 +182,13 @@ def test_read_inp_does_not_read_numeric_transect_or_street_ids_as_heights(tmp_pa
         )
     )
     assert plot.read_inp(inp).xsections == {"C3": {"shape": "CIRCULAR", "height": 1.5}}
+
+
+def test_read_inp_skips_inline_comments_and_joins_repeated_sections(tmp_path):
+    path = tmp_path / "model.inp"
+    path.write_text(
+        "[JUNCTIONS]\nJ1 10 3 ; 7 7 7\n[COORDINATES]\nJ1 0 0\nJ2 1 1\n[JUNCTIONS]\nJ2 9 2\n"
+    )
+    data = plot.read_inp(path)
+    assert set(data.nodes) == {"J1", "J2"}
+    assert data.nodes["J1"]["depth_max"] == 3
