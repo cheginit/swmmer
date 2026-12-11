@@ -7,8 +7,9 @@ inside the engine, the C library, or a file write.
 
 from __future__ import annotations
 
-__lazy_modules__ = ["pathlib"]
+__lazy_modules__ = ["pathlib", "re"]
 
+import re
 from pathlib import Path
 
 
@@ -87,3 +88,11 @@ def decode_name(raw: bytes) -> str:
         return raw.decode()
     except UnicodeDecodeError:
         return raw.decode("latin-1")
+
+
+def decode_text(raw: bytes) -> str:
+    """Decode a line with :func:`decode_name` applied to each token, as SWMM splits them.
+
+    A quoted string is one token, spaces and all; whitespace runs separate the others.
+    """
+    return "".join(decode_name(piece) for piece in re.split(rb'("[^"]*"|\s+)', raw))
