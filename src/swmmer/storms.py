@@ -22,10 +22,11 @@ ordinates shipped by HEC-HMS and HydroCAD (Type II reaches 0.663 of the
 
 from __future__ import annotations
 
-__lazy_modules__ = ["datetime", "numpy", "swmmer._paths"]
+__lazy_modules__ = ["datetime", "numpy", "pathlib", "swmmer._paths"]
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
@@ -33,8 +34,6 @@ import numpy as np
 from swmmer._paths import prepare_output_file
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from numpy.typing import NDArray
 
 StormType = Literal["II", "III"]
@@ -127,7 +126,9 @@ class Hyetograph:
         Parameters
         ----------
         filename : str or Path
-            Path of the written ``.dat`` file.
+            Path of the written ``.dat`` file, relative to the working directory or
+            absolute.  It is written as an absolute path, since SWMM reads a relative
+            one from the ``.inp`` file's folder.
 
         Returns
         -------
@@ -150,7 +151,7 @@ class Hyetograph:
             "format": "INTENSITY",
             "interval": f"{minutes // 60}:{minutes % 60:02d}",
             "source": "FILE",
-            "filename": str(filename),
+            "filename": str(Path(filename).resolve()),
             "station_id": str(self.gage),
             "rain_units": self.rain_units,
         }

@@ -450,3 +450,17 @@ def test_a_long_report_list_keeps_a_quoted_name_whole():
     lines = ReportOptions(nodes=" ".join(names)).to_inp_section().splitlines()
     nodes = [line for line in lines if line.startswith("NODES")]
     assert nodes == ["NODES                " + " ".join(names)]
+
+
+def test_a_relative_rain_file_reaches_a_model_in_another_folder(tmp_path, monkeypatch):
+    # SWMM reads a relative rain file from the .inp file's folder.
+    monkeypatch.chdir(tmp_path)
+    hyeto = build_nrcs_hyetograph(100.0, dt_min=6)
+    (tmp_path / "job").mkdir()
+    dat = write_rain_dat(hyeto, Path("job") / "rain.dat")
+    gen = build_model(
+        raingages={"RG1": hyeto.raingage_props(dat)},
+        options=SWMMOptions.from_rain_data(hyeto.times, sim_tail_hours=2),
+    )
+    rpt = run_model(gen, tmp_path / "job")
+    assert report_value(rpt, "Total Precipitation") > 0
