@@ -1468,12 +1468,16 @@ class InflowDefaults:
             "TimeSeries": overrides.get(
                 "TimeSeries", overrides.get("time_series", self.time_series)
             ),
-            "Type": overrides.get("Type", overrides.get("inflow_type", self.inflow_type)),
+            "Type": overrides.get("Type", overrides.get("inflow_type")),
             "Mfactor": overrides.get("Mfactor", overrides.get("mfactor", self.mfactor)),
             "Sfactor": overrides.get("Sfactor", overrides.get("sfactor", self.sfactor)),
             "Baseline": overrides.get("Baseline", overrides.get("baseline", self.baseline)),
             "Pattern": overrides.get("Pattern", overrides.get("pattern", self.pattern)),
         }
+        if data["Type"] is None:
+            # SWMM takes a pollutant inflow as a concentration and rejects FLOW for it.
+            flow = str(data["Constituent"]).upper() == "FLOW"
+            data["Type"] = "CONCEN" if not flow and self.inflow_type == "FLOW" else self.inflow_type
         w = self._widths
         return (
             f"{name:<{w[0]}} {data['Constituent']:<{w[1]}} {data['TimeSeries']:<{w[2]}} "

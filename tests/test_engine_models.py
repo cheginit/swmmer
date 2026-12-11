@@ -410,3 +410,15 @@ def test_default_offsets_leave_the_outfall_depth_to_the_flow(tmp_path):
     _, out = run_swmm(gen.generate(tmp_path / "model.inp"))
     with SWMMResults(out) as res:
         assert res.node_series("O1", NodeAttr.DEPTH).max() > 0
+
+
+def test_a_pollutant_inflow_without_a_type_runs_as_a_concentration(tmp_path):
+    gen = build_model(
+        raingages={"RG1": {"format": "INTENSITY", "interval": "0:06", "source": "TIMESERIES"}},
+        pollutants={"TSS": {}},
+        timeseries={"RG1": [(datetime(2000, 1, 1), 0.0)], "C": [("0:00", 10.0), ("6:00", 10.0)]},
+        inflows={"J1": {"Constituent": "TSS", "TimeSeries": "C"}},
+    )
+    run_model(gen, tmp_path)
+    row = _section_row((tmp_path / "model.inp").read_text(), "INFLOWS", "J1")
+    assert row[:4] == ["J1", "TSS", "C", "CONCEN"]
