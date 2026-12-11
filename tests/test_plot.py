@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import matplotlib as mpl
@@ -13,6 +14,48 @@ import matplotlib.pyplot as plt
 from swmmer import plot
 
 _INP = Path(__file__).parent / "data" / "swmmer" / "test_example1.inp"
+
+
+def test_read_inp_keeps_latin1_names_that_results_read(tmp_path):
+    from swmmer import SWMMResults, run_swmm
+
+    inp = tmp_path / "latin1.inp"
+    text = re.sub(r"(?<!\S)23(?!\S)", "R\u00dcB", _INP.read_text())
+    text = re.sub(r"(?<!\S)24(?!\S)", "R\u00d6B", text)
+    inp.write_bytes(text.encode("latin-1"))
+    data = plot.read_inp(inp)
+    _, out = run_swmm(inp)
+    with SWMMResults(out) as res:
+        assert {"R\u00dcB", "R\u00d6B"} <= set(data.nodes)
+        assert set(data.nodes) == set(res.node_names)
+
+
+@pytest.mark.parametrize(
+    "comment",
+    [
+        # A Latin-1 byte in a comment leaves the UTF-8 name on the same line alone.
+        b"\xfc",
+        # Latin-1 0x85 is a line break to str.splitlines, but not to SWMM.
+        b"\x85100 200 300",
+    ],
+)
+def test_read_inp_decodes_names_apart_from_comments(tmp_path, comment):
+    inp = tmp_path / "mixed.inp"
+    name = "Pr\u00e9".encode()
+    inp.write_bytes(
+        b"[JUNCTIONS]\n" + name + b" 0 1 ; " + comment + b"\n"
+        b"[COORDINATES]\n" + name + b" 1 2 ; " + comment + b"\n"
+    )
+    data = plot.read_inp(inp)
+    assert list(data.nodes) == ["Pr\u00e9"]
+
+
+def test_read_inp_refuses_two_names_that_decode_alike(tmp_path):
+    inp = tmp_path / "mixed.inp"
+    # The UTF-8 and the Latin-1 bytes of one name.
+    inp.write_bytes(b"[JUNCTIONS]\nPr\xc3\xa9 0 1\nPr\xe9 5 6\n")
+    with pytest.raises(ValueError, match="decode to the name"):
+        plot.read_inp(inp)
 
 
 @pytest.fixture
