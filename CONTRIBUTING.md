@@ -74,7 +74,7 @@ docs: add example notebook for elevation grid
 ## Running Tests
 
 ```console
-pixi r -e test314 test
+pixi r -e test315 test
 ```
 
 ## Type Checking

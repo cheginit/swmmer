@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        environment: [test312, test314]
+        environment: [test312, test315]
         # No Windows: the engine does not build inside the pixi conda env there. Release
         # wheels are built and smoketested on Windows with the system Visual Studio.
         os: [ubuntu-latest, macos-latest]
