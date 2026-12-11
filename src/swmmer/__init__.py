@@ -3,7 +3,7 @@
 Write a SWMM ``.inp`` (:class:`SWMMInputGenerator` + element defaults), build an
 NRCS design-storm rain ``.dat`` (:func:`build_nrcs_hyetograph`,
 :func:`write_rain_dat`), run the ``runswmm`` engine and read the binary ``.out``
-(:func:`run_swmm`, :class:`SWMMResults`).  numpy is the only third-party
+(:func:`run_swmm`, :class:`SWMMResults`) and its report (:func:`read_report`).  numpy is the only third-party
 dependency; the engine runner uses the ``runswmm`` / ``libswmm-output`` artifacts
 bundled in the wheel.
 """
@@ -47,6 +47,7 @@ if TYPE_CHECKING:
         XSectionDefaults,
     )
     from swmmer.inp import SWMMInputGenerator
+    from swmmer.report import ReportTable, SWMMReport, read_report
     from swmmer.run import (
         LinkAttr,
         NodeAttr,
@@ -105,6 +106,10 @@ _LAZY_IMPORTS: dict[str, tuple[str, str | None]] = {
     "XSectionDefaults": ("swmmer.defaults", "XSectionDefaults"),
     # INP generation
     "SWMMInputGenerator": ("swmmer.inp", "SWMMInputGenerator"),
+    # Report (.rpt) reader
+    "ReportTable": ("swmmer.report", "ReportTable"),
+    "SWMMReport": ("swmmer.report", "SWMMReport"),
+    "read_report": ("swmmer.report", "read_report"),
     # Engine runner + binary .out reader
     "LinkAttr": ("swmmer.run", "LinkAttr"),
     "NodeAttr": ("swmmer.run", "NodeAttr"),
@@ -146,8 +151,10 @@ __all__ = [
     "PumpDefaults",
     "RaingageDefaults",
     "ReportOptions",
+    "ReportTable",
     "SWMMInputGenerator",
     "SWMMOptions",
+    "SWMMReport",
     "SWMMResults",
     "StorageDefaults",
     "SubareaDefaults",
@@ -164,6 +171,7 @@ __all__ = [
     "find_engine",
     "find_output_lib",
     "plot",
+    "read_report",
     "run_swmm",
     "storms",
     "write_rain_dat",
