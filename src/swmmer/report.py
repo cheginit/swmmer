@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 
 _RULE = re.compile(rb"^\s*-{3,}\s*$")
 _STARS = re.compile(rb"^\s*\*{3,}\s*$")
+_TOKENS = re.compile(rb"\S+")
 _ERROR_LINE = re.compile(rb"^\s*Continuity Error \(%\) \.+((?:\s+-?\d+\.\d+)+)\s*$")
 
 
@@ -46,17 +47,21 @@ class ReportTable:
     """One summary table of a SWMM report, such as ``Node Depth Summary``.
 
     ``rows`` holds each row's cells after the element name, as printed; a
-    ``days hr:min`` time is two cells.  The header lines name the columns.
+    ``days hr:min`` time is two cells, and a cell SWMM leaves blank, such as a
+    weir's velocity in ``Link Flow Summary``, is None.  The header lines name the
+    columns.
     """
 
     header: list[str]
     names: list[str]
-    rows: list[list[str]]
+    rows: list[list[str | None]]
     # Rows below the closing rule, such as ``System``: name -> cells.
-    totals: dict[str, list[str]] = field(default_factory=dict)
+    totals: dict[str, list[str | None]] = field(default_factory=dict)
 
     def column(self, index: int) -> NDArray[np.float64]:
         """Return cell ``index`` of every row as floats; an ``hr:min`` cell becomes hours.
+
+        A blank cell becomes NaN.
 
         Raises
         ------
@@ -64,7 +69,10 @@ class ReportTable:
             If a cell in the column is not a number.
 
         """
-        return np.array([_cell_value(row[index]) for row in self.rows], dtype=np.float64)
+        cells = [row[index] for row in self.rows]
+        return np.array(
+            [np.nan if cell is None else _cell_value(cell) for cell in cells], dtype=np.float64
+        )
 
 
 @dataclass(frozen=True)
@@ -105,6 +113,36 @@ def _continuity_errors(lines: list[bytes], start: int) -> list[float] | None:
     return None
 
 
+def _ends(line: bytes, field: int) -> list[int]:
+    """Return where each cell of ``line`` ends, as if its name fitted its field."""
+    found = list(_TOKENS.finditer(line))
+    shift = max(0, found[0].end() + 1 - field) if found and field else 0
+    return [m.end() - (shift if k else 0) for k, m in enumerate(found)]
+
+
+def _cells(line: bytes, ends: list[int], field: int) -> list[str | None]:
+    """Split a row and place each cell under the column of the table's fullest row.
+
+    SWMM right-aligns numbers in fixed widths and leaves a cell blank where it does
+    not apply, so a short row's cells end where the fullest row's do; the name
+    stays first.
+    """
+    found = list(_TOKENS.finditer(line))
+    if len(found) >= len(ends):
+        return [decode_name(m.group()) for m in found]
+    cells: list[str | None] = [None] * len(ends)
+    cells[0] = decode_name(found[0].group())
+    row_ends = _ends(line, field)
+    free = list(range(1, len(ends)))
+    for i, m in enumerate(found[1:], start=1):
+        # Leave a column for every cell still to place.
+        still = len(found) - 1 - i
+        column = min(free[: len(free) - still], key=lambda k: abs(ends[k] - row_ends[i]))
+        cells[column] = decode_name(m.group())
+        free = [k for k in free if k > column]
+    return cells
+
+
 def _read_table(lines: list[bytes], start: int) -> tuple[ReportTable, int] | None:
     """Read the table under the title at ``lines[start]``; return it and the line after it.
 
@@ -119,6 +157,8 @@ def _read_table(lines: list[bytes], start: int) -> tuple[ReportTable, int] | Non
             return None
         above.append(lines[i])
         i += 1
+    if i == len(lines):
+        return None  # a closing note such as "No conduits were surcharged."
     end = i + 1
     while end < len(lines) and lines[end].strip():
         end += 1
@@ -129,19 +169,28 @@ def _read_table(lines: list[bytes], start: int) -> tuple[ReportTable, int] | Non
     else:
         header, body = [line for line in above if line.strip()], block
     names: list[str] = []
-    rows: list[list[str]] = []
-    totals: dict[str, list[str]] = {}
+    rows: list[list[str | None]] = []
+    totals: dict[str, list[str | None]] = {}
+    lines_in = [line for line in body if not _RULE.match(line)]
+    # Where cells start after a name that fits its field; a longer name pushes its
+    # row right by as much as it overruns.
+    field = min(
+        (found[1].start() for line in lines_in if len(found := list(_TOKENS.finditer(line))) > 1),
+        default=0,
+    )
+    full = max(lines_in, key=lambda line: len(line.split()), default=b"")
+    ends = _ends(full, field)
     below_rule = False
     for line in body:
         if _RULE.match(line):
             below_rule = True
             continue
-        tokens = [decode_name(token) for token in line.split()]
+        cells = _cells(line, ends, field)
         if below_rule:
-            totals[tokens[0]] = tokens[1:]
+            totals[cells[0] or ""] = cells[1:]
         else:
-            names.append(tokens[0])
-            rows.append(tokens[1:])
+            names.append(cells[0] or "")
+            rows.append(cells[1:])
     return ReportTable([_text(line) for line in header], names, rows, totals), end
 
 

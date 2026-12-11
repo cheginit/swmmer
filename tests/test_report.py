@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from swmmer import SWMMResults, read_report, run_swmm
+from swmmer import SWMMInputGenerator, SWMMOptions, SWMMResults, read_report, run_swmm
 
 _EXAMPLE1 = Path(__file__).parent / "data" / "swmmer" / "test_example1.inp"
 
@@ -94,3 +94,51 @@ def test_quality_continuity_reads_every_pollutant(tmp_path):
     assert len(quality["runoff_quality"]) == 6
     with SWMMResults(out) as res:
         assert res.pollutant_names == ["TSS", *names, "Lead"]
+
+
+def test_blank_cells_stay_in_their_columns(tmp_path):
+    # SWMM leaves velocity and full flow blank for weirs and orifices; the depth ratio
+    # stays in the last column for every link.
+    nodes = {"J1": 10, "J2": 9.5, "J3": 9.2}
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000", end_time="06:00:00"),
+        junctions={n: {"invert_elev": z, "max_depth": 3} for n, z in nodes.items()},
+        outfalls={"O1": {"invert_elev": 9}},
+        conduits={"C1": {"inlet_node": "J1", "outlet_node": "J2", "length": 100}},
+        weirs={"W1": {"inlet_node": "J2", "outlet_node": "J3", "crest_height": 0.2}},
+        orifices={"R1": {"inlet_node": "J3", "outlet_node": "O1"}},
+        xsections={"C1": {"geom1": 0.5}},
+    )
+    rpt, _ = run_swmm(gen.generate(tmp_path / "mixed.inp"))
+    report = read_report(rpt)
+    flows = report.tables["Link Flow Summary"]
+    weir = flows.rows[flows.names.index("W1")]
+    assert weir[4] is None
+    assert weir[5] is None
+    assert weir[6] is not None
+    assert len({len(row) for row in flows.rows}) == 1
+    # The run ends with the note "No conduits were surcharged." and no table.
+    assert "Conduit Surcharge Summary" not in report.tables
+
+
+def test_a_long_name_keeps_its_row_in_columns(tmp_path):
+    # SWMM pads names to 20 characters, so a longer one pushes its row right.
+    long_name = "W" * 31
+    nodes = {"J1": 10, "J2": 9.5, "J3": 9.2}
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000", end_time="06:00:00"),
+        junctions={n: {"invert_elev": z, "max_depth": 3} for n, z in nodes.items()},
+        outfalls={"O1": {"invert_elev": 9}},
+        conduits={
+            "C1": {"inlet_node": "J1", "outlet_node": "J2", "length": 100},
+            "C2": {"inlet_node": "J3", "outlet_node": "O1", "length": 100},
+        },
+        weirs={long_name: {"inlet_node": "J2", "outlet_node": "J3", "crest_height": 0.2}},
+        xsections={"C1": {"geom1": 0.5}, "C2": {"geom1": 0.5}},
+    )
+    rpt, _ = run_swmm(gen.generate(tmp_path / "long.inp"))
+    flows = read_report(rpt).tables["Link Flow Summary"]
+    weir = flows.rows[flows.names.index(long_name)]
+    assert weir[0] == "WEIR"
+    assert weir[4] is None
+    assert weir[6] is not None
