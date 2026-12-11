@@ -319,10 +319,15 @@ class SWMMInputGenerator:
         if not self.storage:
             return
         defaults = defaults_in_flow_units(StorageDefaults, self._get_options().flow_units)
+        # Length units per meter: 1 for SI models, feet per meter for US ones.
+        scale = defaults.max_depth / StorageDefaults().max_depth
         _write_section_header(f, "STORAGE", defaults.columns())
-        f.writelines(
-            defaults.to_inp_row(name, **props) + "\n" for name, props in self.storage.items()
-        )
+        for name, props in self.storage.items():
+            given = {"Coefficient", "coefficient"} & set(props)
+            exponent = float(props.get("Exponent", props.get("exponent", defaults.exponent)))
+            # The default area converts as length**(2 - exponent), not as an area.
+            extra = {} if given else {"coefficient": defaults.coefficient / scale**exponent}
+            f.write(defaults.to_inp_row(name, **extra, **props) + "\n")
 
     def _unset_offsets(self, props: dict[str, Any], *fields: str) -> dict[str, str]:
         """Return ``*`` for each unset offset field in ELEVATION mode.
