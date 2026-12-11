@@ -17,7 +17,8 @@ wheel="$3"
 
 delocate-wheel --require-archs "$delocate_archs" -w "$dest_dir" -v "$wheel"
 
-python -m pip install --quiet --upgrade wheel
+# Pinned: this runs inside the release build that publishes to PyPI.
+python -m pip install --quiet "wheel==0.48.0"
 for repaired in "$dest_dir"/*.whl; do
   work="$(mktemp -d)"
   python -m wheel unpack --dest "$work" "$repaired"
