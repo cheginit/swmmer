@@ -15,7 +15,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from swmmer._paths import resolve_input_file
+from swmmer._paths import decode_name, resolve_input_file
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -61,18 +61,28 @@ class InpData:
     xsections: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
-def _sections(text: str) -> _Rows:
-    """Split ``.inp`` text into ``{SECTION: [tokenized non-comment rows]}``."""
+def _sections(data: bytes) -> _Rows:
+    """Split ``.inp`` bytes into ``{SECTION: [tokenized non-comment rows]}``.
+
+    Lines and tokens split on ASCII bytes as SWMM splits them, and each token decodes on
+    its own, as SWMMResults decodes each element name.
+    """
     out: _Rows = {}
     current: str | None = None
-    for raw in text.splitlines():
+    first_bytes: dict[str, bytes] = {}
+    for raw in data.splitlines():
         line = raw.strip()
-        header = re.match(r"^\[(\w+)\]", line)
+        header = re.match(rb"^\[(\w+)\]", line)
         if header:
-            current = cast("str", header.group(1)).upper()
+            current = cast("bytes", header.group(1)).decode().upper()
             out[current] = []
-        elif current and line and not line.startswith(";"):
-            out[current].append(line.split())
+        elif current and line and not line.startswith(b";"):
+            tokens = line.split()
+            row = [decode_name(token) for token in tokens]
+            if first_bytes.setdefault(row[0], tokens[0]) != tokens[0]:
+                msg = f"Two elements decode to the name {row[0]!r}, one as UTF-8, one as Latin-1."
+                raise ValueError(msg)
+            out[current].append(row)
     return out
 
 
@@ -188,11 +198,13 @@ def read_inp(path: str | Path) -> InpData:
     InpData
         Parsed geometry, ready for :func:`plot_network` / :func:`plot_profile`.
 
+    Raises
+    ------
+    ValueError
+        If two element names decode to the same text, one as UTF-8 and one as Latin-1.
+
     """
-    text = resolve_input_file(path, what="SWMM input file").read_text(
-        encoding="utf-8", errors="replace"
-    )
-    sec = _sections(text)
+    sec = _sections(resolve_input_file(path, what="SWMM input file").read_bytes())
     coords, verts = _parse_coords(sec)
     return InpData(
         nodes=_parse_nodes(sec, coords),

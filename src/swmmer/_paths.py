@@ -79,3 +79,11 @@ def prepare_output_file(path: str | Path, *, what: str = "output file") -> Path:
         msg = f"cannot create the output directory for {what} {p}: {exc}"
         raise OSError(msg) from exc
     return p
+
+
+def decode_name(raw: bytes) -> str:
+    """Decode an element name or INP line: UTF-8, else Latin-1."""
+    try:
+        return raw.decode()
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")

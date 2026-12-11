@@ -52,7 +52,7 @@ from typing import IO, TYPE_CHECKING, Any, Self, cast
 
 import numpy as np
 
-from swmmer._paths import prepare_output_file, resolve_input_file
+from swmmer._paths import decode_name, prepare_output_file, resolve_input_file
 
 if TYPE_CHECKING:
     from numpy.typing import NDArray
@@ -421,14 +421,6 @@ def run_swmm(
     return rpt, out
 
 
-def _decode_name(raw: bytes) -> str:
-    """Decode an element name from the output file: UTF-8, else Latin-1 per name."""
-    try:
-        return raw.decode()
-    except UnicodeDecodeError:
-        return raw.decode("latin-1")
-
-
 class SWMMResults:
     """Reader for a SWMM binary ``.out`` file via ``libswmm-output`` (ctypes).
 
@@ -727,7 +719,7 @@ class SWMMResults:
                     ),
                     "SMO_getElementName",
                 )
-                name = _decode_name(cast("bytes", name_p.value))
+                name = decode_name(cast("bytes", name_p.value))
                 self._lib.SMO_freeMemory(ct.cast(name_p, ct.c_void_p))
                 if name in mapping:
                     msg = f"Two elements decode to the name {name!r}, one as UTF-8, one as Latin-1."
