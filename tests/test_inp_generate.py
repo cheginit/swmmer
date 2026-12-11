@@ -601,3 +601,18 @@ def test_an_outfall_with_a_tide_gate_and_a_route_raises():
     with pytest.raises(ValueError, match="tide gate"):
         OutfallDefaults().to_inp_row("O", TideGate="YES", RouteTo="S1")
     assert OutfallDefaults().to_inp_row("O", TideGate="NO", RouteTo="S1").split()[-1] == "S1"
+
+
+def test_a_us_storage_default_keeps_its_area_with_another_exponent(tmp_path: Path):
+    # area = coefficient * depth ** exponent: 1000 m2 at 1 m deep in either unit system.
+    rows = {}
+    for units in ("CMS", "CFS"):
+        gen = SWMMInputGenerator(
+            options=SWMMOptions(flow_units=units, start_date="01/01/2000", end_date="01/02/2000"),
+            storage={"P": {"exponent": 1}},
+        )
+        text = gen.generate(tmp_path / f"{units}.inp").read_text()
+        rows[units] = _inp_rows(text, "STORAGE")[0]
+    depth_ft = 1 / 0.3048
+    area_ft2 = float(rows["CFS"][5]) * depth_ft
+    assert area_ft2 * 0.3048**2 == pytest.approx(float(rows["CMS"][5]) * 1.0, rel=1e-6)
