@@ -1,0 +1,2 @@
+# What `pixi r audit` resolves and checks: the package as a new install gets it.
+swmmer[pandas,plot,tqdm,xarray] @ file://${PIXI_PROJECT_ROOT}
