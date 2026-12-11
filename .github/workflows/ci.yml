@@ -34,10 +34,14 @@ jobs:
         submodules: recursive  # engine source for the scikit-build-core editable build
         fetch-depth: 0  # setuptools-scm reads tags for the version
         persist-credentials: false
+    # The cached environment holds the built engine, so key it on the engine source too.
+    - id: engine
+      run: echo "rev=$(git rev-parse HEAD:extern/Stormwater-Management-Model)" >> "$GITHUB_OUTPUT"
     - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e  # v0.11.3
       with:
         pixi-version: v0.86.0  # the version that writes pixi.lock; Dependabot does not bump it
         environments: ${{ matrix.environment }}
+        cache-key: pixi-engine-${{ steps.engine.outputs.rev }}-
     - run: pixi run -e ${{ matrix.environment }} test
     - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
       with:
@@ -52,10 +56,14 @@ jobs:
         submodules: recursive
         fetch-depth: 0
         persist-credentials: false
+    # The cached environment holds the built engine, so key it on the engine source too.
+    - id: engine
+      run: echo "rev=$(git rev-parse HEAD:extern/Stormwater-Management-Model)" >> "$GITHUB_OUTPUT"
     - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e  # v0.11.3
       with:
         pixi-version: v0.86.0  # the version that writes pixi.lock; Dependabot does not bump it
         environments: typecheck
+        cache-key: pixi-engine-${{ steps.engine.outputs.rev }}-
     - run: pixi run -e typecheck typecheck
 
   lint:
