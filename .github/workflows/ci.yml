@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (${{ matrix.environment }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [test312, test314]
+        # No Windows: the engine does not build inside the pixi conda env there. Release
+        # wheels are built and smoketested on Windows with the system Visual Studio.
+        os: [ubuntu-latest, macos-latest]
+        # macOS arm64 runners are scarce, so macOS runs one environment.
+        exclude:
+        - environment: test312
+          os: macos-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        submodules: recursive  # engine source for the scikit-build-core editable build
+        fetch-depth: 0  # setuptools-scm reads tags for the version
+        persist-credentials: false
+    - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e  # v0.11.3
+      with:
+        pixi-version: v0.86.0  # the version that writes pixi.lock; Dependabot does not bump it
+        environments: ${{ matrix.environment }}
+    - run: pixi run -e ${{ matrix.environment }} test
+    - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+      with:
+        token: ${{ secrets.CODECOV_TOKEN }}
+        slug: ${{ github.event.repository.owner.login }}/${{ github.event.repository.name }}
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        submodules: recursive
+        fetch-depth: 0
+        persist-credentials: false
+    - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e  # v0.11.3
+      with:
+        pixi-version: v0.86.0  # the version that writes pixi.lock; Dependabot does not bump it
+        environments: typecheck
+    - run: pixi run -e typecheck typecheck
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e  # v0.11.3
+      with:
+        pixi-version: v0.86.0  # the version that writes pixi.lock; Dependabot does not bump it
+        environments: lint
+    - run: pixi run -e lint lint
+    # Needs network: resolves the runtime dependencies from PyPI and checks their advisories.
+    - run: pixi run -e lint audit
