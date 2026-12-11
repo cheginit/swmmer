@@ -11,7 +11,7 @@ repo_name = "cheginit/swmmer"
 features = [
   "content.code.copy",
   "navigation.footer",
-  # docs/examples/index.md is the Examples section page, not a child of it.
+  # docs/examples/index.md is the Examples section's own page.
   "navigation.indexes",
   "navigation.instant",
   "navigation.top",
