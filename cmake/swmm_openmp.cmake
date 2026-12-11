@@ -72,7 +72,21 @@ function(swmm_engine_openmp_pre dir)
       "swmm openmp: could not acquire the configure lock within 300s (${_lrc}). "
       "Another macOS configure of this tree may be running -- retry once it finishes.")
   endif()
-  file(WRITE ${dir}/cmake/openmp.cmake "find_package(OpenMP REQUIRED C)\n")
+  # Refuse to overwrite a local edit: the restore in _post would discard it too.
+  set(_patch "find_package(OpenMP REQUIRED C)\n")
+  execute_process(
+    COMMAND git -C ${dir} diff --quiet -- cmake/openmp.cmake
+    RESULT_VARIABLE _drc
+    ERROR_QUIET)
+  if(_drc EQUAL 1)
+    file(READ ${dir}/cmake/openmp.cmake _current)
+    if(NOT _current STREQUAL _patch)
+      message(FATAL_ERROR
+        "${dir}/cmake/openmp.cmake has local changes, which the macOS build replaces "
+        "and then resets from git. Commit or move them first.")
+    endif()
+  endif()
+  file(WRITE ${dir}/cmake/openmp.cmake "${_patch}")
 endfunction()
 
 # Call AFTER add_subdirectory(<swmm>): restore the transient local-dev patch so
