@@ -126,7 +126,7 @@ class SystemAttr(IntEnum):
 
 
 # SMO_elementType
-_SUBCATCH, _NODE, _LINK = 0, 1, 2
+_SUBCATCH, _NODE, _LINK, _POLLUT = 0, 1, 2, 4
 # SMO_time
 _REPORT_STEP, _NUM_PERIODS = 0, 1
 _SMO_FATAL = 400  # SMO_open frees the handle itself above this code
@@ -606,14 +606,45 @@ class SWMMResults:
         self._check(self._lib.SMO_getVersion(self._handle, ct.byref(ver)), "SMO_getVersion")
         return ver.value
 
-    def _check_attr(self, kind: str, attr: int) -> int:
+    def _name_index(self, element_type: int, count: int) -> dict[str, int]:
+        """Build (and cache) the ``{element name: index}`` map for an element type."""
+        self._require_open()
+        if element_type not in self._names:
+            mapping: dict[str, int] = {}
+            for i in range(count):
+                name_p, size = ct.c_char_p(), ct.c_int()
+                self._check(
+                    self._lib.SMO_getElementName(
+                        self._handle, element_type, i, ct.byref(name_p), ct.byref(size)
+                    ),
+                    "SMO_getElementName",
+                )
+                name = decode_name(cast("bytes", name_p.value))
+                self._lib.SMO_freeMemory(ct.cast(name_p, ct.c_void_p))
+                if name in mapping:
+                    msg = f"Two elements decode to the name {name!r}, one as UTF-8, one as Latin-1."
+                    raise ValueError(msg)
+                mapping[name] = i
+            self._names[element_type] = mapping
+        return self._names[element_type]
+
+    def _check_attr(self, kind: str, attr: int | str) -> int:
         """Return ``attr`` as an int after checking it is valid for ``kind``.
 
         Valid values are the built-in attributes of the family plus, for
-        subcatchments, nodes and links, one per pollutant.  An enum member of a
-        different family raises ``TypeError``.
+        subcatchments, nodes and links, one per pollutant, given by index or by
+        name.  An enum member of a different family raises ``TypeError``.
         """
         enum = _ATTR_ENUMS[kind]
+        if isinstance(attr, str):
+            if kind == "system":
+                msg = "system results hold no pollutant concentrations"
+                raise TypeError(msg)
+            index = self._name_index(_POLLUT, self._n_pollutants)
+            if attr not in index:
+                msg = f"pollutant {attr!r} not found in {self._path.name}"
+                raise KeyError(msg)
+            return len(enum) + index[attr]
         if isinstance(attr, IntEnum) and not isinstance(attr, enum):
             msg = f"{attr!r} is not a {kind} attribute ({enum.__name__})"
             raise TypeError(msg)
@@ -706,28 +737,6 @@ class SWMMResults:
         """
         return [_swmm_date_to_datetime(d) for d in self._date_nums().tolist()]
 
-    def _name_index(self, element_type: int, count: int) -> dict[str, int]:
-        """Build (and cache) the ``{element name: index}`` map for an element type."""
-        self._require_open()
-        if element_type not in self._names:
-            mapping: dict[str, int] = {}
-            for i in range(count):
-                name_p, size = ct.c_char_p(), ct.c_int()
-                self._check(
-                    self._lib.SMO_getElementName(
-                        self._handle, element_type, i, ct.byref(name_p), ct.byref(size)
-                    ),
-                    "SMO_getElementName",
-                )
-                name = decode_name(cast("bytes", name_p.value))
-                self._lib.SMO_freeMemory(ct.cast(name_p, ct.c_void_p))
-                if name in mapping:
-                    msg = f"Two elements decode to the name {name!r}, one as UTF-8, one as Latin-1."
-                    raise ValueError(msg)
-                mapping[name] = i
-            self._names[element_type] = mapping
-        return self._names[element_type]
-
     # -- element names (cached; built once from the name index) ----------
     @cached_property
     def node_names(self) -> list[str]:
@@ -744,8 +753,13 @@ class SWMMResults:
         """Subcatchment names in the output file, in element order."""
         return list(self._name_index(_SUBCATCH, self.n_subcatch))
 
+    @cached_property
+    def pollutant_names(self) -> list[str]:
+        """Pollutant names in the output file, in the order of their result columns."""
+        return list(self._name_index(_POLLUT, self._n_pollutants))
+
     def _series(
-        self, fn: Callable[..., int], element_type: int, name: str, attr: int
+        self, fn: Callable[..., int], element_type: int, name: str, attr: int | str
     ) -> NDArray[np.float32]:
         """Read an element's attribute series by name via one of the ``*Series`` calls."""
         self._require_open()
@@ -773,15 +787,15 @@ class SWMMResults:
         return self._to_array(arr, length.value)
 
     # -- series by name --------------------------------------------------
-    def node_series(self, name: str, attr: NodeAttr) -> NDArray[np.float32]:
+    def node_series(self, name: str, attr: NodeAttr | str) -> NDArray[np.float32]:
         """Return the time series of an attribute for a node.
 
         Parameters
         ----------
         name : str
             Node name as written in the ``.inp``.
-        attr : NodeAttr
-            Result attribute to read.
+        attr : NodeAttr or str
+            Result attribute to read, or a pollutant name for its concentration.
 
         Returns
         -------
@@ -796,15 +810,15 @@ class SWMMResults:
         """
         return self._series(self._lib.SMO_getNodeSeries, _NODE, name, attr)
 
-    def link_series(self, name: str, attr: LinkAttr) -> NDArray[np.float32]:
+    def link_series(self, name: str, attr: LinkAttr | str) -> NDArray[np.float32]:
         """Return the time series of an attribute for a link.
 
         Parameters
         ----------
         name : str
             Link name as written in the ``.inp``.
-        attr : LinkAttr
-            Result attribute to read.
+        attr : LinkAttr or str
+            Result attribute to read, or a pollutant name for its concentration.
 
         Returns
         -------
@@ -819,15 +833,15 @@ class SWMMResults:
         """
         return self._series(self._lib.SMO_getLinkSeries, _LINK, name, attr)
 
-    def subcatchment_series(self, name: str, attr: SubcatchAttr) -> NDArray[np.float32]:
+    def subcatchment_series(self, name: str, attr: SubcatchAttr | str) -> NDArray[np.float32]:
         """Return the time series of an attribute for a subcatchment.
 
         Parameters
         ----------
         name : str
             Subcatchment name as written in the ``.inp``.
-        attr : SubcatchAttr
-            Result attribute to read.
+        attr : SubcatchAttr or str
+            Result attribute to read, or a pollutant name for its concentration.
 
         Returns
         -------
@@ -874,13 +888,13 @@ class SWMMResults:
     # -- snapshots: one attribute, one period, all elements -------------
     # Returned arrays are aligned to the matching ``*_names`` ordering, so
     # ``dict(zip(res.node_names, res.node_attribute(attr, p)))`` maps name->value.
-    def subcatchment_attribute(self, attr: SubcatchAttr, period: int) -> NDArray[np.float32]:
+    def subcatchment_attribute(self, attr: SubcatchAttr | str, period: int) -> NDArray[np.float32]:
         """Every subcatchment's value of ``attr`` at reporting ``period``.
 
         Parameters
         ----------
-        attr : SubcatchAttr
-            Result attribute to read.
+        attr : SubcatchAttr or str
+            Result attribute to read, or a pollutant name for its concentration.
         period : int
             Reporting-period index in ``[0, n_periods - 1]``.
 
@@ -898,13 +912,13 @@ class SWMMResults:
             "SMO_getSubcatchAttribute",
         )
 
-    def node_attribute(self, attr: NodeAttr, period: int) -> NDArray[np.float32]:
+    def node_attribute(self, attr: NodeAttr | str, period: int) -> NDArray[np.float32]:
         """Every node's value of ``attr`` at reporting ``period`` (aligned to :attr:`node_names`).
 
         Parameters
         ----------
-        attr : NodeAttr
-            Result attribute to read.
+        attr : NodeAttr or str
+            Result attribute to read, or a pollutant name for its concentration.
         period : int
             Reporting-period index in ``[0, n_periods - 1]``.
 
@@ -922,13 +936,13 @@ class SWMMResults:
             "SMO_getNodeAttribute",
         )
 
-    def link_attribute(self, attr: LinkAttr, period: int) -> NDArray[np.float32]:
+    def link_attribute(self, attr: LinkAttr | str, period: int) -> NDArray[np.float32]:
         """Every link's value of ``attr`` at reporting ``period`` (aligned to :attr:`link_names`).
 
         Parameters
         ----------
-        attr : LinkAttr
-            Result attribute to read.
+        attr : LinkAttr or str
+            Result attribute to read, or a pollutant name for its concentration.
         period : int
             Reporting-period index in ``[0, n_periods - 1]``.
 
@@ -1132,7 +1146,7 @@ class SWMMResults:
 
     def to_pandas(
         self,
-        attr: NodeAttr | LinkAttr | SubcatchAttr | SystemAttr,
+        attr: NodeAttr | LinkAttr | SubcatchAttr | SystemAttr | str,
         element_type: str = "node",
     ) -> Any:
         """Tabulate one attribute as a pandas :class:`~pandas.DataFrame`.
@@ -1142,8 +1156,9 @@ class SWMMResults:
 
         Parameters
         ----------
-        attr : NodeAttr | LinkAttr | SubcatchAttr | SystemAttr
-            Result attribute to read (must match ``element_type``).
+        attr : NodeAttr | LinkAttr | SubcatchAttr | SystemAttr | str
+            Result attribute to read (must match ``element_type``), or a pollutant
+            name for its concentration.
         element_type : {"node", "link", "subcatchment", "system"}, default "node"
             Element class to tabulate.
 
@@ -1159,15 +1174,16 @@ class SWMMResults:
             raise ValueError(msg)
         pd = _require("pandas")
         if element_type == "system":
-            series = self.system_series(cast("SystemAttr", attr))
-            return pd.DataFrame({attr.name: series}, index=self.times64)
+            sys_attr = cast("SystemAttr", attr)
+            series = self.system_series(sys_attr)
+            return pd.DataFrame({sys_attr.name: series}, index=self.times64)
         names, panel = self._panel(element_type, self._check_attr(element_type, attr))
         return pd.DataFrame(panel, index=self.times64, columns=names)
 
     def to_xarray(
         self,
         element_type: str = "node",
-        attrs: Sequence[NodeAttr | LinkAttr | SubcatchAttr | SystemAttr] | None = None,
+        attrs: Sequence[NodeAttr | LinkAttr | SubcatchAttr | SystemAttr | str] | None = None,
     ) -> Any:
         """Export an element class as an xarray :class:`~xarray.Dataset`.
 
@@ -1179,8 +1195,9 @@ class SWMMResults:
         ----------
         element_type : {"node", "link", "subcatchment", "system"}, default "node"
             Element class to export.
-        attrs : sequence of attribute enums, optional
+        attrs : sequence of attribute enums or pollutant names, optional
             Attributes to include; defaults to every attribute of ``element_type``.
+            A pollutant name adds its concentration as a variable of that name.
 
         Returns
         -------
@@ -1194,9 +1211,10 @@ class SWMMResults:
         xr = _require("xarray")
         if element_type == "system":
             chosen = list(SystemAttr) if attrs is None else list(attrs)
-            data_vars = {
-                a.name: ("time", self.system_series(cast("SystemAttr", a))) for a in chosen
-            }
+            data_vars = {}
+            for a in chosen:
+                series = self.system_series(cast("SystemAttr", a))
+                data_vars[cast("SystemAttr", a).name] = ("time", series)
             return xr.Dataset(data_vars, coords={"time": self.times64})
         enum = _ELEMENT_INFO[element_type][0]
         chosen = list(enum) if attrs is None else list(attrs)
@@ -1204,7 +1222,7 @@ class SWMMResults:
         data_vars = {}
         for a in chosen:
             names, panel = self._panel(element_type, self._check_attr(element_type, a))
-            data_vars[a.name] = (["time", element_type], panel)
+            data_vars[a if isinstance(a, str) else a.name] = (["time", element_type], panel)
         return xr.Dataset(data_vars, coords={"time": self.times64, element_type: names})
 
     # -- context manager -------------------------------------------------

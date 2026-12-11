@@ -98,3 +98,27 @@ def test_failed_open_does_not_double_free():
     )
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
     assert r.returncode == 0, r.stderr
+
+
+def test_pollutants_are_read_by_name(res: SWMMResults):
+    assert res.pollutant_names == ["TSS", "Lead"]
+    lead = len(NodeAttr) + 1
+    assert (res.node_series("9", "Lead") == res.node_series("9", lead)).all()
+    assert res.node_series("9", "TSS").max() > 0
+    assert res.link_series("1", "TSS").shape == (res.n_periods,)
+    snapshot = res.subcatchment_attribute("TSS", res.n_periods - 1)
+    assert snapshot.shape == (res.n_subcatch,)
+    assert list(res.to_pandas("Lead", "link").columns) == res.link_names
+    assert "TSS" in res.to_xarray("node", attrs=[NodeAttr.DEPTH, "TSS"]).data_vars
+
+
+def test_unknown_pollutant_raises_key_error(res: SWMMResults):
+    with pytest.raises(KeyError, match="Copper"):
+        res.node_series("9", "Copper")
+
+
+def test_system_results_take_no_pollutant(res: SWMMResults):
+    with pytest.raises(TypeError, match="pollutant"):
+        res.to_pandas("TSS", "system")
+    with pytest.raises(TypeError, match="pollutant"):
+        res.to_xarray("system", attrs=["TSS"])
