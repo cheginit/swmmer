@@ -464,3 +464,10 @@ def test_a_relative_rain_file_reaches_a_model_in_another_folder(tmp_path, monkey
     )
     rpt = run_model(gen, tmp_path / "job")
     assert report_value(rpt, "Total Precipitation") > 0
+
+
+def test_normal_flow_limited_none_runs(tmp_path):
+    options = SWMMOptions(
+        start_date="01/01/2000", end_date="01/02/2000", normal_flow_limited="NONE"
+    )
+    run_model(_rain_free(options=options), tmp_path)
