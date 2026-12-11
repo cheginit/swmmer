@@ -10,8 +10,10 @@ from typing import Any
 import pytest
 
 from swmmer import (
+    NodeAttr,
     SWMMInputGenerator,
     SWMMOptions,
+    SWMMResults,
     build_nrcs_hyetograph,
     run_swmm,
     write_rain_dat,
@@ -302,3 +304,42 @@ def test_lowercase_keywords_pick_the_matching_row_layout(tmp_path):
         },
     )
     run_model(gen, tmp_path)
+
+
+def test_storage_depth_follows_the_units_own_curve_in_si(tmp_path):
+    # KINWAVE takes a storage depth from its volume by a Newton solve; the engine
+    # once solved it on the first storage unit's curve, mixing units under SI.
+    a0, a1, a2 = 100.0, 200.0, 0.5  # area = a0 + a1 * depth ** a2, in m2
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(
+            flow_units="CMS",
+            flow_routing="KINWAVE",
+            start_date="01/01/2000",
+            end_date="01/01/2000",
+            end_time="03:00:00",
+            report_step="00:30:00",
+        ),
+        junctions={"J1": {"invert_elev": 5, "max_depth": 2}},
+        storage={
+            "S0": {"invert_elev": 20, "max_depth": 5, "coefficient": 50, "exponent": 1},
+            "S1": {
+                "invert_elev": 10,
+                "max_depth": 4,
+                "init_depth": 3,
+                "coefficient": a1,
+                "exponent": a2,
+                "constant": a0,
+            },
+        },
+        outfalls={"O1": {"invert_elev": 0}},
+        conduits={
+            "C1": {"inlet_node": "S1", "outlet_node": "J1", "length": 100},
+            "C2": {"inlet_node": "J1", "outlet_node": "O1", "length": 100},
+        },
+        xsections={"C1": {"geom1": 0.3}, "C2": {"geom1": 0.5}},
+    )
+    _, out = run_swmm(gen.generate(tmp_path / "storage.inp"))
+    with SWMMResults(out) as res:
+        depth = res.node_series("S1", NodeAttr.DEPTH)[0]
+        volume = res.node_series("S1", NodeAttr.VOLUME)[0]
+    assert a0 * depth + a1 / (a2 + 1) * depth ** (a2 + 1) == pytest.approx(volume, rel=1e-3)
