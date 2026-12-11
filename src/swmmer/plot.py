@@ -71,12 +71,12 @@ def _sections(data: bytes) -> _Rows:
     current: str | None = None
     first_bytes: dict[str, bytes] = {}
     for raw in data.splitlines():
-        line = raw.strip()
+        line = raw.split(b";", 1)[0].strip()  # SWMM ends a row at its first ;
         header = re.match(rb"^\[(\w+)\]", line)
         if header:
             current = cast("bytes", header.group(1)).decode().upper()
-            out[current] = []
-        elif current and line and not line.startswith(b";"):
+            out.setdefault(current, [])  # a section may appear twice
+        elif current and current != "TITLE" and line:
             tokens = line.split()
             row = [decode_name(token) for token in tokens]
             if first_bytes.setdefault(row[0], tokens[0]) != tokens[0]:
