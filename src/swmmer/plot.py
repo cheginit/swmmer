@@ -52,14 +52,17 @@ class InpData:
 
     ``nodes[name]`` has ``x, y, elevation, node_type, depth_max``;
     ``links[name]`` has ``from_node, to_node, link_type, length, vertices``
-    (a list of ``(x, y)`` including both end nodes); ``subcatchments[name]`` has
+    (a list of ``(x, y)`` including both end nodes), and a conduit also
+    ``in_offset, out_offset`` (None for ``*``); ``subcatchments[name]`` has
     ``outlet, area, polygon``; ``xsections[name]`` has ``shape, height``.
+    ``link_offsets`` is the model's LINK_OFFSETS option.
     """
 
     nodes: dict[str, dict[str, Any]] = field(default_factory=dict)
     links: dict[str, dict[str, Any]] = field(default_factory=dict)
     subcatchments: dict[str, dict[str, Any]] = field(default_factory=dict)
     xsections: dict[str, dict[str, Any]] = field(default_factory=dict)
+    link_offsets: str = "DEPTH"
 
 
 def _sections(data: bytes) -> _Rows:
@@ -128,11 +131,14 @@ def _parse_links(
     links: dict[str, dict[str, Any]] = {}
     for r in sec.get("CONDUITS", []):
         if len(r) >= 4:
+            offsets = [None if v == "*" else float(v) for v in r[5:7]]
             links[r[0]] = {
                 "from_node": r[1],
                 "to_node": r[2],
                 "link_type": "conduit",
                 "length": float(r[3]),
+                "in_offset": offsets[0] if offsets else 0.0,
+                "out_offset": offsets[1] if len(offsets) > 1 else 0.0,
                 "vertices": [],
             }
     for section, link_type in (
@@ -207,12 +213,22 @@ def read_inp(path: str | Path) -> InpData:
     """
     sec = _sections(resolve_input_file(path, what="SWMM input file").read_bytes())
     coords, verts = _parse_coords(sec)
+    options = {r[0].upper(): r[1].upper() for r in sec.get("OPTIONS", []) if len(r) >= 2}
     return InpData(
         nodes=_parse_nodes(sec, coords),
         links=_parse_links(sec, coords, verts),
         subcatchments=_parse_subcatchments(sec),
         xsections=_parse_xsections(sec),
+        link_offsets=options.get("LINK_OFFSETS", "DEPTH"),
     )
+
+
+def _end_invert(data: InpData, node: str, offset: float | None) -> float:
+    """Return a pipe end's invert elevation from its node and offset, as SWMM reads them."""
+    elevation = data.nodes[node]["elevation"]
+    if offset is None:  # a * in ELEVATION mode, or a link without offsets
+        return elevation
+    return offset if data.link_offsets == "ELEVATION" else elevation + offset
 
 
 def _require_mpl() -> Any:
@@ -433,29 +449,38 @@ def plot_profile(
         (link["from_node"], link["to_node"]): (name, link) for name, link in data.links.items()
     }
     station = 0.0
-    stations, invert, crown, ground = [], [], [], []
+    stations, invert, ground = [], [], []
+    # Each pipe from its upstream to its downstream end: stations, inverts, crowns.
+    pipes: list[tuple[list[float], list[float], list[float]]] = []
     for i, name in enumerate(path):
         node = data.nodes[name]
-        crown_elev = node["elevation"]
         if i > 0:
             found = link_by_ends.get((path[i - 1], name))
             if found is not None:
                 lname, link = found
+                ends = [
+                    _end_invert(data, path[i - 1], link.get("in_offset")),
+                    _end_invert(data, name, link.get("out_offset")),
+                ]
+                height = data.xsections.get(lname, {}).get("height", 0.0)
+                pipes.append(
+                    ([station, station + link["length"]], ends, [z + height for z in ends])
+                )
                 station += link["length"]
-                if lname in data.xsections:
-                    crown_elev = node["elevation"] + data.xsections[lname]["height"]
         stations.append(station)
         invert.append(node["elevation"])
-        crown.append(crown_elev)
         ground.append(node["elevation"] + node["depth_max"])
 
     fig, ax = _fig_ax(plt, ax, figsize)
-    bottom = min(invert) - 0.1 * (max(ground) - min(invert) + 1.0)
-    ax.fill_between(stations, ground, crown, color="#c49b98", alpha=0.5, label="soil")
-    ax.fill_between(stations, invert, bottom, color="#c49b98", alpha=0.5)
-    ax.fill_between(stations, crown, invert, color="#b0b0b0", alpha=0.6, label="conduit")
+    lowest = min([*invert, *(z for _, ends, _ in pipes for z in ends)])
+    bottom = lowest - 0.1 * (max(ground) - lowest + 1.0)
+    ax.fill_between(stations, ground, bottom, color="#c49b98", alpha=0.5, label="soil")
+    for k, (x, ends, crowns) in enumerate(pipes):
+        label = "conduit" if k == 0 else None
+        ax.fill_between(x, ends, crowns, color="#b0b0b0", alpha=0.9, label=label)
+        ax.plot(x, ends, "k-", lw=2, label="pipe invert" if k == 0 else None)
     ax.plot(stations, ground, color="#8b4513", lw=1.5, label="ground")
-    ax.plot(stations, invert, "k-", lw=2, label="invert")
+    ax.plot(stations, invert, "ko", ms=3, label="node invert")
     for sta, name in zip(stations, path):
         ax.axvline(sta, color="gray", ls=":", alpha=0.5, lw=0.8)
         ax.text(sta, max(ground), name, rotation=90, va="bottom", ha="right", fontsize=8)
