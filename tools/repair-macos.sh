@@ -1,14 +1,7 @@
 #!/usr/bin/env bash
-# cibuildwheel macOS wheel repair.
-#
-# delocate-wheel rewrites the bundled dylibs' install-names, which invalidates
-# their ad-hoc code signatures. On Apple Silicon the dynamic loader SIGKILLs a
-# dylib whose signature no longer matches its contents, so runswmm dies (rc=-9)
-# the instant it loads libswmm5/libomp. delocate re-signs the main binaries but
-# leaves the from-source OpenMP libs (libomp + libiomp5/libgomp aliases) and
-# libswmm-output with stale signatures. Re-sign every bundled dylib and the
-# runswmm executable ad-hoc after delocate, then repack so the wheel RECORD
-# stays consistent with the re-signed files.
+# cibuildwheel macOS repair. delocate's install-name rewrites break the dylibs' ad-hoc
+# signatures, and Apple Silicon kills runswmm when it loads one, so re-sign every bundled
+# dylib and runswmm, then repack so the wheel's RECORD matches.
 set -euo pipefail
 
 delocate_archs="$1"
