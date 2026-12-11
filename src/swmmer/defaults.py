@@ -537,6 +537,10 @@ class OutfallDefaults:
             "TideGate": overrides.get("TideGate", overrides.get("tide_gate", self.tide_gate)),
             "RouteTo": overrides.get("RouteTo", overrides.get("route_to", self.route_to)),
         }
+        if str(data["TideGate"]).upper() == "YES" and data["RouteTo"]:
+            # SWMM reads the gate only as the row's last value (node.c outfall_readParams).
+            msg = f"outfall {name!r}: SWMM ignores a tide gate on an outfall that routes to {data['RouteTo']!r}"
+            raise ValueError(msg)
         w = self._widths
         return (
             f"{name:<{w[0]}} {_format_value(data['InvertElev']):<{w[1]}} "

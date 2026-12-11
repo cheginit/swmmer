@@ -593,3 +593,11 @@ def test_none_stays_where_a_row_gives_it_a_meaning():
         "T", stations=[0, 1, 2], elevations=[1, 0, 1], x_left=None
     )
     assert transect.splitlines()[1].split()[3] == "0"  # the first station
+
+
+def test_an_outfall_with_a_tide_gate_and_a_route_raises():
+    from swmmer.defaults import OutfallDefaults
+
+    with pytest.raises(ValueError, match="tide gate"):
+        OutfallDefaults().to_inp_row("O", TideGate="YES", RouteTo="S1")
+    assert OutfallDefaults().to_inp_row("O", TideGate="NO", RouteTo="S1").split()[-1] == "S1"
