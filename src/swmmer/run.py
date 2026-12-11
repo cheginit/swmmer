@@ -125,6 +125,7 @@ class SystemAttr(IntEnum):
     OUTFALL_FLOW = 11  # total flow leaving via outfalls (flow units)
     STORAGE = 12  # total stored volume (ft3 or m3)
     EVAP_RATE = 13
+    POTENTIAL_EVAP_RATE = 14
 
 
 # SMO_elementType
@@ -653,6 +654,32 @@ class SWMMResults:
             self._names[element_type] = mapping
         return self._names[element_type]
 
+    def _to_array(self, arr: object, length: int) -> NDArray[np.float32]:
+        """Copy a native ``float*``/length buffer into an owned ``float32`` array.
+
+        SWMM stores results as 32-bit floats (``REAL4``), so this preserves the
+        native dtype -- no widening to ``float64``.
+        """
+        vals = np.ctypeslib.as_array(arr, shape=(length,)).astype(np.float32)
+        self._lib.SMO_freeMemory(arr)
+        return vals
+
+    def _value_array(
+        self, fn: Callable[..., int], a: int, b: int, what: str
+    ) -> NDArray[np.float32]:
+        """Read a ``float*``/length result from a ``(handle, a, b, **out, *n)`` call."""
+        self._require_open()
+        arr, length = ct.POINTER(ct.c_float)(), ct.c_int()
+        self._check(fn(self._handle, a, b, ct.byref(arr), ct.byref(length)), what)
+        return self._to_array(arr, length.value)
+
+    @cached_property
+    def _system_size(self) -> int:
+        """Return how many system results the file holds: 15 from SWMM 5.2, 14 from 5.1."""
+        if self.n_periods == 0:
+            return len(SystemAttr)
+        return len(self._value_array(self._lib.SMO_getSystemResult, 0, 0, "SMO_getSystemResult"))
+
     def _check_attr(self, kind: str, attr: int | str) -> int:
         """Return ``attr`` as an int after checking it is valid for ``kind``.
 
@@ -673,9 +700,9 @@ class SWMMResults:
         if isinstance(attr, IntEnum) and not isinstance(attr, enum):
             msg = f"{attr!r} is not a {kind} attribute ({enum.__name__})"
             raise TypeError(msg)
-        extra = 0 if kind == "system" else self._n_pollutants
-        if not 0 <= int(attr) < len(enum) + extra:
-            msg = f"{kind} attribute {int(attr)} out of range [0, {len(enum) + extra - 1}]"
+        size = self._system_size if kind == "system" else len(enum) + self._n_pollutants
+        if not 0 <= int(attr) < size:
+            msg = f"{kind} attribute {int(attr)} out of range [0, {size - 1}]"
             raise ValueError(msg)
         return int(attr)
 
@@ -702,25 +729,6 @@ class SWMMResults:
             self._dates = np.ctypeslib.as_array(arr, shape=(length.value,)).astype(np.float64)
             self._lib.SMO_freeMemory(arr)
         return self._dates
-
-    def _to_array(self, arr: object, length: int) -> NDArray[np.float32]:
-        """Copy a native ``float*``/length buffer into an owned ``float32`` array.
-
-        SWMM stores results as 32-bit floats (``REAL4``), so this preserves the
-        native dtype -- no widening to ``float64``.
-        """
-        vals = np.ctypeslib.as_array(arr, shape=(length,)).astype(np.float32)
-        self._lib.SMO_freeMemory(arr)
-        return vals
-
-    def _value_array(
-        self, fn: Callable[..., int], a: int, b: int, what: str
-    ) -> NDArray[np.float32]:
-        """Read a ``float*``/length result from a ``(handle, a, b, **out, *n)`` call."""
-        self._require_open()
-        arr, length = ct.POINTER(ct.c_float)(), ct.c_int()
-        self._check(fn(self._handle, a, b, ct.byref(arr), ct.byref(length)), what)
-        return self._to_array(arr, length.value)
 
     # -- time axis (cached; one native date read shared by all three) ----
     @cached_property
@@ -1243,7 +1251,8 @@ class SWMMResults:
             raise ValueError(msg)
         xr = _require("xarray")
         if element_type == "system":
-            chosen = list(SystemAttr) if attrs is None else list(attrs)
+            every = [a for a in SystemAttr if a < self._system_size]
+            chosen = every if attrs is None else list(attrs)
             data_vars = {}
             for a in chosen:
                 series = self.system_series(cast("SystemAttr", a))
