@@ -162,7 +162,7 @@ df.iloc[:, :5].describe().loc[["max", "mean"]]
 # %% [markdown]
 # ## 7. Overlay results on the map
 #
-# Colour the pipes by peak flow and the nodes by peak flooding, the same map
+# Color the pipes by peak flow and the nodes by peak flooding, the same map
 # from step 1, now telling us *where* the system is stressed.
 
 # %%
