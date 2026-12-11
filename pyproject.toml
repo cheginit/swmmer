@@ -1,7 +1,7 @@
 [build-system]
 build-backend = "scikit_build_core.build"
 requires = [
-  "scikit-build-core>=0.10",
+  "scikit-build-core>=1",
   "setuptools-scm>=8",
 ]
 
@@ -105,17 +105,34 @@ build-dir = "build/{wheel_tag}"
 cmake.build-type = "Release"
 cmake.version = ">=3.23"
 ninja.version = ">=1.11"
-# Local-only files must not reach the sdist.
-sdist.exclude = [ "*.swp", ".claude/" ]
-# Vendor the pinned SWMM source into the sdist so it builds offline.
-sdist.include = [
-  # The submodule's generated headers and gitlink must not reach the sdist.
-  "!extern/Stormwater-Management-Model/.git",
-  "!extern/Stormwater-Management-Model/src/outfile/include/swmm_output_export.h",
-  "!extern/Stormwater-Management-Model/src/solver/include/toolkit_export.h",
-  "!extern/Stormwater-Management-Model/src/solver/version.h",
-  "extern/Stormwater-Management-Model",
+sdist.exclude = [
+  "*.py[cod]",
+  # Configure writes these headers into the submodule tree.
+  "/extern/Stormwater-Management-Model/src/outfile/include/swmm_output_export.h",
+  "/extern/Stormwater-Management-Model/src/solver/include/toolkit_export.h",
+  "/extern/Stormwater-Management-Model/src/solver/version.h",
+  "__pycache__/",
 ]
+# Besides the package, the pinned SWMM source, so the sdist builds offline. Its tests and
+# docs build only when BUILD_TESTS and BUILD_DOCS are on; LICENSE and CONTRIBUTORS install.
+sdist.include = [
+  "/AUTHORS.md",
+  "/cmake/",
+  "/CMakeLists.txt",
+  "/extern/Stormwater-Management-Model/cmake/",
+  "/extern/Stormwater-Management-Model/CMakeLists.txt",
+  "/extern/Stormwater-Management-Model/CONTRIBUTORS",
+  "/extern/Stormwater-Management-Model/extern/",
+  "/extern/Stormwater-Management-Model/LICENSE",
+  "/extern/Stormwater-Management-Model/src/",
+  "/LICENSE",
+  "/licenses/",
+  "/pyproject.toml",
+  "/README.md",
+  "/src/swmmer/",
+]
+# Nothing reaches the sdist unless sdist.include lists it.
+sdist.inclusion-mode = "explicit"
 # Keep wheels lean: ship only the runtime bin/ + lib/, not headers/cmake config.
 wheel.exclude = [
   "swmmer/_engine/cmake/**",
