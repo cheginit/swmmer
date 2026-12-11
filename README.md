@@ -16,7 +16,11 @@ The EPA SWMM Example 1 network and its system response, both produced with `swmm
 ## Capabilities
 
 - **Write input files.** `SWMMInputGenerator`, together with typed element defaults
-    (junctions, conduits, subcatchments, storage, and more), assembles a valid `.inp`.
+    (junctions, conduits, subcatchments, storage, transects, and more), assembles a
+    valid `.inp`. Sections it does not model, such as LID controls or hot-start files,
+    go in `extra_sections` as text.
+- **Read input files.** `SWMMInputGenerator.from_inp` reads an existing `.inp` into a
+    generator, so a model can be edited and written back.
 - **Build design storms.** `build_nrcs_hyetograph` distributes a total depth into an
     NRCS (SCS) Type II or Type III hyetograph, and `write_rain_dat` writes the SWMM rain
     file.
@@ -24,8 +28,10 @@ The EPA SWMM Example 1 network and its system response, both produced with `swmm
     as a `runswmm` command line tool). The engine is compiled into the wheel, so there
     is nothing to install separately.
 - **Read results.** `SWMMResults` reads the binary `.out` and returns NumPy arrays by
-    element name and attribute (`NodeAttr`, `LinkAttr`, `SubcatchAttr`, `SystemAttr`),
-    with optional `to_pandas` and `to_xarray` converters.
+    element name and attribute (`NodeAttr`, `LinkAttr`, `SubcatchAttr`, `SystemAttr`, or
+    a pollutant name), with optional `to_pandas` and `to_xarray` converters.
+    `read_report` reads the continuity errors, summary tables, and warnings of the
+    `.rpt`.
 - **Plot.** `swmmer.plot` draws the network map and a longitudinal profile with
     `matplotlib`, and can color elements by any result (peak flow, flooding, and so on).
 
@@ -67,6 +73,19 @@ rpt, out = run_swmm("model.inp")
 with SWMMResults(out) as res:
     t = res.times_hours
     q = res.system_series(SystemAttr.OUTFALL_FLOW)
+```
+
+Check a run's continuity errors and edit an existing model:
+
+```python
+from swmmer import SWMMInputGenerator, read_report
+
+report = read_report(rpt)
+assert abs(report.continuity["flow_routing"]) < 1.0  # percent
+
+model = SWMMInputGenerator.from_inp("model.inp")
+model.conduits["C1"]["Roughness"] = 0.015
+model.generate("model_rough.inp")
 ```
 
 Plot the network (requires the `plot` extra):
