@@ -83,8 +83,11 @@ profile, then analyze the results.
 
 ## Contributing
 
-Contributions are welcome. Please see [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+Contributions are welcome. Please see
+[CONTRIBUTING.md](https://github.com/cheginit/swmmer/blob/main/CONTRIBUTING.md) for
+details.
 
 ## License
 
-BSD 3-Clause License. See [LICENSE](LICENSE) for details.
+BSD 3-Clause License. See
+[LICENSE](https://github.com/cheginit/swmmer/blob/main/LICENSE) for details.

@@ -45,13 +45,9 @@ optional-dependencies.dev = [
   "xarray",
 ]
 optional-dependencies.docs = [
-  "jupytext",
-  "mike>=2",
-  "mkdocs>=1.6",
-  "mkdocs-jupyter",
-  "mkdocs-materialx",
-  "mkdocstrings[python]>=0.27",
-  "ruff",
+  "mkdocstrings-python",
+  "nbconvert",
+  "zensical",
 ]
 optional-dependencies.lint = [
   "codespell",
@@ -163,7 +159,7 @@ test312 = { features = [ "test", "py312" ] }
 test314 = { features = [ "test", "py314" ] }
 typecheck = { features = [ "typecheck", "py314" ] }
 lint = { features = [ "lint", "py314" ], no-default-feature = true }
-docs = { features = [ "docs", "py314" ] }
+docs = { features = [ "docs", "py314" ], no-default-feature = true }
 
 [tool.pixi.feature.dev.tasks]
 # Preview unreleased changes without writing to CHANGELOG.md
@@ -187,10 +183,10 @@ nb-pair = "jupytext --set-formats 'ipynb,py:percent' docs/examples/*.ipynb"
 nb-clear = "jupyter nbconvert --ClearOutputPreprocessor.enabled=True --to notebook --inplace docs/examples/*.ipynb"
 
 [tool.pixi.feature.docs.tasks]
-docs-build = "mkdocs build --strict"
-docs-serve = { cmd = "mkdocs serve", depends-on = [ "docs-build" ] }
-docs-deploy = "mike deploy --push --title latest latest"
-docs-release = "mike deploy --push --update-aliases $(git describe --tags --abbrev=0) stable"
+# Converts the notebooks with their saved outputs, so docs builds never run the engine.
+notebooks = "python scripts/convert_notebooks.py"
+docs = { cmd = "zensical build --clean --strict", depends-on = [ "notebooks" ] }
+docs-serve = { cmd = "zensical serve", depends-on = [ "notebooks" ] }
 
 [tool.pixi.feature.lint.tasks]
 lint = "pre-commit run --all-files"
@@ -315,6 +311,7 @@ lint.per-file-ignores."docs/**/*.{py,ipynb}" = [
   # demo notebooks print their results; keep the print calls
   "T201",
 ]
+lint.per-file-ignores."scripts/*.py" = [ "INP001" ]
 lint.per-file-ignores."tests/*.py" = [
   "B015",    # pointless comparison in tests aren't pointless
   "B017",    # pytest.raises(Exception) is fine

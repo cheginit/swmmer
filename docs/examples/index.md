@@ -13,7 +13,7 @@ pixi r nb-run
 
 <div class="grid cards" markdown>
 
-- [![Run, plot, analyze a SWMM model](images/example.svg){ loading=lazy }](example.ipynb "Run, plot, analyze a SWMM model")
+- [![Run, plot, analyze a SWMM model](images/example.svg){ loading=lazy }](example.md "Run, plot, analyze a SWMM model")
     **Run, plot, analyze a SWMM model**
 
 </div>
