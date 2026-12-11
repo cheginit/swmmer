@@ -192,3 +192,11 @@ def test_read_inp_skips_inline_comments_and_joins_repeated_sections(tmp_path):
     data = plot.read_inp(path)
     assert set(data.nodes) == {"J1", "J2"}
     assert data.nodes["J1"]["depth_max"] == 3
+
+
+def test_node_colors_share_one_scale(data: plot.InpData):
+    values = {name: float(i) for i, name in enumerate(data.nodes)}
+    _, ax = plot.plot_network(data, node_values=values)
+    limits = {c.get_clim() for c in ax.collections if c.get_array() is not None}
+    assert limits == {(0.0, float(len(values) - 1))}
+    plt.close("all")
