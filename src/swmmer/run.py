@@ -1,15 +1,9 @@
-"""Run a SWMM model and read its binary results without pyswmm / swmm-toolkit.
+"""Run a SWMM model and read its binary results.
 
 Runs an EPA SWMM ``.inp`` with the ``runswmm`` engine bundled in the package
 (or one on ``PATH``) and reads the binary ``.out`` directly from the EPA SWMM output C
-library (``libswmm-output``) through :mod:`ctypes`.  No compiled Python bindings
-are involved, so it sidesteps the swmm-toolkit wheel / macOS code-signing
-problems entirely.
-
-The attribute enums and the by-name element lookup mirror the official EPA
-``epaswmm`` package's ``Output`` API (which wraps this same C library via
-Cython), except that the series accessors return NumPy arrays aligned to
-:attr:`SWMMResults.times` where ``epaswmm`` returns ``{datetime: value}`` maps.
+library (``libswmm-output``) through :mod:`ctypes`, with no compiled Python bindings.
+The series accessors return NumPy arrays aligned to :attr:`SWMMResults.times`.
 
 Examples
 --------
