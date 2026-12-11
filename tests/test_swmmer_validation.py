@@ -45,7 +45,7 @@ def test_build_hyetograph_rejects_unparseable_start():
 
 
 def test_build_hyetograph_zero_depth_is_allowed():
-    """Zero is a valid (if degenerate) depth -- all-zero intensities."""
+    """A zero depth gives all-zero intensities."""
     hyeto = build_nrcs_hyetograph(0.0)
     assert (hyeto.intensity == 0).all()
 

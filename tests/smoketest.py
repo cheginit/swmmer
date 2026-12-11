@@ -2,7 +2,7 @@
 
 cibuildwheel runs this against every repaired wheel (see ``[tool.cibuildwheel]``
 in ``pyproject.toml``), in a fresh venv with only the wheel and its single hard
-dependency (numpy) installed. It proves the thing that a build can actually
+dependency (numpy) installed. It checks what a build can
 botch: that the bundled EPA SWMM engine and its shared libraries were compiled,
 vendored, and repaired correctly, so the engine runs and its binary ``.out`` is
 readable. A failure here fails the wheels job, which blocks publish.
@@ -18,9 +18,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# EPA SWMM Example 1 ships beside this script in tests/data; cibuildwheel runs
-# {package}/tests/smoketest.py with {package} = the source checkout, so this
-# sibling path always resolves.
+# cibuildwheel runs this script from the source checkout, so tests/data sits beside it.
 _INP = Path(__file__).resolve().parent / "data" / "swmmer" / "test_example1.inp"
 
 
@@ -65,7 +63,7 @@ def main() -> int:
         run_swmm,
     )
 
-    # 1. the compiled artifacts resolve from the *installed* package (not src/).
+    # 1. the compiled artifacts resolve from the installed package.
     engine = find_engine()
     outlib = find_output_lib()
     print(f"swmmer {swmmer.__version__}")
@@ -80,7 +78,7 @@ def main() -> int:
     #     break this, and arm64 SIGKILLs invalid dylibs on load).
     _verify_signatures(engine)
 
-    # 2. the engine actually runs a model and writes a readable .out. Run in a
+    # 2. the engine runs a model and writes a readable .out. Run in a
     #    temp dir so the read-only fixture tree stays clean.
     with tempfile.TemporaryDirectory() as td:
         inp = Path(td) / "example1.inp"

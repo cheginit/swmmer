@@ -107,7 +107,7 @@ def test_read_reference_out_subcatchment_series():
 
 
 def test_read_reference_out_unknown_element_raises():
-    """An unknown node name is a clear KeyError, not a crash."""
+    """An unknown node name raises KeyError."""
     with SWMMResults(_OUT) as res, pytest.raises(KeyError, match="not found"):
         res.node_series("does-not-exist", NodeAttr.DEPTH)
 
@@ -124,9 +124,8 @@ def test_run_inp_then_read_results(tmp_path):
     with SWMMResults(out) as res:
         assert (res.n_subcatch, res.n_node, res.n_link) == (8, 14, 13)
         assert res.n_periods == 36
-        # Engine output reproduces EPA's reference runoff on the rising limb +
-        # peak; the near-zero recession tail is left out (it drifts across
-        # engine versions, which is hydrology, not a swmmer concern).
+        # The rising limb and peak match EPA's reference; the near-zero recession tail
+        # drifts across engine versions.
         series = res.system_series(SystemAttr.RUNOFF)
         np.testing.assert_allclose(series[:7], _SYSTEM_RUNOFF_0_10[:7], rtol=1e-2, atol=1e-3)
         assert series.argmax() == 3  # peak at the 4th reporting period
@@ -237,7 +236,7 @@ def test_to_pandas_node_panel():
     with SWMMResults(_OUT) as res:
         df = res.to_pandas(NodeAttr.DEPTH, "node")
         assert df.shape == (res.n_periods, res.n_node)
-        assert df.values.dtype == np.float32  # native, not widened
+        assert df.values.dtype == np.float32  # SWMM's REAL4
         assert type(df.index).__name__ == "DatetimeIndex"
         assert list(df.columns) == res.node_names
         n0 = res.node_names[0]
@@ -276,7 +275,7 @@ def test_to_xarray_subset_of_attrs():
 
 
 def test_optional_dependency_missing_raises(monkeypatch):
-    """A missing pandas/xarray gives a clear install hint, not a bare ImportError."""
+    """A missing pandas or xarray raises ImportError with an install hint."""
     import swmmer.run as run_mod
 
     def _boom(_name):
