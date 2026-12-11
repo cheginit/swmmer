@@ -74,9 +74,7 @@ docs: add example notebook for elevation grid
 ## Running Tests
 
 ```console
-pixi r test          # unit tests only
-pixi r test-network  # network tests only
-pixi r test-all      # all tests
+pixi r -e test314 test
 ```
 
 ## Type Checking
@@ -101,9 +99,17 @@ pixi r changelog                   # preview unreleased changes
 pixi r changelog-update v<version> # add them to CHANGELOG.md as that release
 ```
 
-Earlier sections stay as written. `pixi r release v<version> [notes-file]` tags a commit
-already on `origin/main` and pushes the tag, which builds the wheels and publishes them
-to PyPI.
+Earlier sections stay as written.
+
+## Releasing
+
+1. Merge the changelog section for the release into `main`.
+1. Run the Release workflow on `main` from the Actions tab. It builds and smoketests
+    every wheel and the sdist without publishing, so a runner that never starts shows
+    up before a tag exists.
+1. Once every job passes, `pixi r release v<version> [notes-file]` tags the `main`
+    commit and pushes the tag, which publishes to PyPI and then creates the GitHub
+    release.
 
 ## Submitting Changes
 
