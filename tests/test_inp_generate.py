@@ -504,6 +504,17 @@ def test_numpy_bool_writes_yes_no():
     assert [_format_value(np.True_), _format_value(np.False_)] == ["YES", "NO"]
 
 
+def test_floats_keep_ten_significant_digits():
+    """A 0.5 mm drop between two inverts near 214 m survives to the INP text."""
+    from swmmer.defaults import _format_value
+
+    assert [_format_value(214.4567891), _format_value(214.4562891)] == [
+        "214.4567891",
+        "214.4562891",
+    ]
+    assert [_format_value(0.1), _format_value(6.63832e-05)] == ["0.1", "6.63832e-05"]
+
+
 def test_inp_is_written_as_utf8_under_a_c_locale(tmp_path: Path):
     import os
     import subprocess

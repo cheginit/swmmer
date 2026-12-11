@@ -93,7 +93,7 @@ def _format_value(value: Any) -> str:
     if isinstance(value, (bool, np.bool_)):
         return "YES" if value else "NO"
     if isinstance(value, float):
-        return f"{value:g}"
+        return f"{value:.10g}"
     return str(value)
 
 
