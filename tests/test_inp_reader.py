@@ -200,3 +200,18 @@ def test_passthrough_text_decodes_a_quoted_name_as_one_token(tmp_path):
     gen = SWMMInputGenerator.from_inp(_model(tmp_path, text))
     inlet = gen.conduits["C"]["InletNode"]
     assert gen.extra_sections["DIVIDERS"].startswith(inlet + " ")
+
+
+def test_omitted_flap_gates_stay_open(tmp_path):
+    text = "[ORIFICES]\nR J O SIDE 0 0.65\n[WEIRS]\nW J O TRANSVERSE 1 1.84\n"
+    gen = SWMMInputGenerator.from_inp(_model(tmp_path, text))
+    assert gen.orifices["R"]["FlapGate"] == "NO"
+    assert gen.weirs["W"]["FlapGate"] == "NO"
+
+
+def test_one_storage_seepage_value_is_ksat(tmp_path):
+    gen = SWMMInputGenerator.from_inp(
+        _model(tmp_path, "[STORAGE]\nP 0 3 1 FUNCTIONAL 0 0 500 0 0 12.7\n")
+    )
+    assert gen.storage["P"]["Ksat"] == 12.7
+    assert "Psi" not in gen.storage["P"]

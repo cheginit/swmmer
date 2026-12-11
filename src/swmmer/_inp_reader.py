@@ -131,6 +131,9 @@ _INFILTRATION_COLUMNS = {
     "CURVE_NUMBER": ["CurveNum", "HydCon", "DryTime"],
 }
 _STORAGE_HEAD = ["InvertElev", "MaxDepth", "InitDepth", "StorageCurve$"]
+# What SWMM uses for an optional column a row leaves out, where the generator's
+# default differs.
+_OMITTED = {"ORIFICES": {"FlapGate": "NO"}, "WEIRS": {"FlapGate": "NO"}}
 _SEEPAGE = ["Psi", "Ksat", "IMD"]
 
 
@@ -366,7 +369,11 @@ def _storage(rows: list[_Row]) -> dict[str, dict[str, Any]]:
         else:
             msg = f"[STORAGE] {name!r} has shape {shape!r}; the generator writes FUNCTIONAL or TABULAR"
             raise ValueError(msg)
-        _add(out, "STORAGE", name, _props("STORAGE", name, cells, _STORAGE_HEAD + tail))
+        props = _props("STORAGE", name, cells, _STORAGE_HEAD + tail)
+        if len(cells) == len(_STORAGE_HEAD) + len(tail) - 2:
+            # SWMM reads one seepage value as Ksat (exfil.c).
+            props["Ksat"] = props.pop("Psi")
+        _add(out, "STORAGE", name, props)
     return out
 
 
@@ -590,4 +597,8 @@ def read_inp_sections(data: bytes, modeled: frozenset[str]) -> dict[str, Any]:
         else:
             msg = f"no reader for [{section}]"
             raise NotImplementedError(msg)
+    for section, omitted in _OMITTED.items():
+        for props in kwargs.get(section.lower(), {}).values():
+            for key, value in omitted.items():
+                props.setdefault(key, value)
     return kwargs
