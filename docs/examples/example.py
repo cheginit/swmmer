@@ -7,7 +7,7 @@
 #       extension: .py
 #       format_name: percent
 #       format_version: '1.3'
-#       jupytext_version: 1.19.4
+#       jupytext_version: 1.19.7
 #   kernelspec:
 #     display_name: dev
 #     language: python
@@ -109,8 +109,8 @@ bot.grid(visible=True, alpha=0.3)
 # subcatchment and flow in the busiest conduit (picked by peak).
 
 # %%
-peak_flow = {name: res.link_series(name, LinkAttr.FLOW).max() for name in res.link_names}
-busiest = max(peak_flow, key=peak_flow.get)
+peak_flow = {name: float(res.link_series(name, LinkAttr.FLOW).max()) for name in res.link_names}
+busiest = max(peak_flow, key=peak_flow.__getitem__)
 big_sub = max(
     res.subcatchment_names, key=lambda s: float(data.subcatchments.get(s, {}).get("area", 0.0))
 )
@@ -166,7 +166,7 @@ df.iloc[:, :5].describe().loc[["max", "mean"]]
 # from step 1, now telling us *where* the system is stressed.
 
 # %%
-node_peak_flood = {n: res.node_series(n, NodeAttr.FLOODING).max() for n in res.node_names}
+node_peak_flood = {n: float(res.node_series(n, NodeAttr.FLOODING).max()) for n in res.node_names}
 fig, _ = swmmer.plot.plot_network(
     data,
     link_values=peak_flow,
