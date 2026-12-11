@@ -216,7 +216,7 @@ def test_profile_draws_a_pump_at_its_node_inverts(tmp_path):
         "[COORDINATES]\nJ 0 0\nW 100 0\nO 200 0\n"
     )
     _, ax = plot.plot_profile(path, "J", "O")
-    # The pump has no offsets, so it runs from node invert to node invert, not from 0.
+    # A pump has no offsets, so it runs between the node inverts.
     pipes = [
         ln.get_ydata()
         for ln in ax.get_lines()

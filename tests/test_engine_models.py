@@ -307,8 +307,7 @@ def test_lowercase_keywords_pick_the_matching_row_layout(tmp_path):
 
 
 def test_storage_depth_follows_the_units_own_curve_in_si(tmp_path):
-    # KINWAVE takes a storage depth from its volume by a Newton solve; the engine
-    # once solved it on the first storage unit's curve, mixing units under SI.
+    # KINWAVE solves each storage unit's depth from its volume on that unit's own curve.
     a0, a1, a2 = 100.0, 200.0, 0.5  # area = a0 + a1 * depth ** a2, in m2
     gen = SWMMInputGenerator(
         options=SWMMOptions(
