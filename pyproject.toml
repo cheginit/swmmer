@@ -31,28 +31,6 @@ dynamic = [
 dependencies = [
   "numpy>=2",
 ]
-optional-dependencies.dev = [
-  "git-cliff",
-  "ipykernel",
-  "ipywidgets",
-  "jupytext",
-  "matplotlib",
-  "nbconvert",
-  "pandas",
-  "pandas-stubs",
-  "pytest",
-  "tqdm",
-  "xarray",
-]
-optional-dependencies.docs = [
-  "mkdocstrings-python",
-  "nbconvert",
-  "zensical",
-]
-optional-dependencies.lint = [
-  "codespell",
-  "pre-commit",
-]
 # Optional result-converter backends: SwmmResults.to_pandas() / to_xarray().
 optional-dependencies.pandas = [
   "pandas",
@@ -61,26 +39,9 @@ optional-dependencies.pandas = [
 optional-dependencies.plot = [
   "matplotlib",
 ]
-optional-dependencies.test = [
-  "coverage[toml]",
-  "matplotlib",
-  "pandas",
-  "pytest-cov",
-  "pytest-sugar",
-  "tqdm",
-  "xarray",
-]
 # Optional progress bar for run_swmm(progress_bar=True).
 optional-dependencies.tqdm = [
   "tqdm",
-]
-optional-dependencies.typecheck = [
-  "matplotlib",
-  "numpy",
-  "pandas-stubs",
-  "pyright",
-  "tqdm",
-  "xarray",
 ]
 optional-dependencies.xarray = [
   "xarray",
@@ -92,6 +53,47 @@ urls.Homepage = "https://cheginit.github.io/swmmer"
 urls.Issues = "https://github.com/cheginit/swmmer/issues"
 # Thin launcher for the bundled engine so `runswmm` works from the shell / PATH.
 scripts.runswmm = "swmmer.run:_runswmm_cli"
+
+[dependency-groups]
+dev = [
+  "git-cliff",
+  "ipykernel",
+  "ipywidgets",
+  "jupytext",
+  "nbconvert",
+  { include-group = "test" },
+  { include-group = "typecheck" },
+]
+test = [
+  "coverage[toml]",
+  "matplotlib",
+  "pandas",
+  "pytest",
+  "pytest-cov",
+  "pytest-sugar",
+  "tqdm",
+  "xarray",
+]
+docs = [
+  "mkdocstrings-python",
+  "nbconvert",
+  "zensical",
+]
+lint = [
+  "codespell",
+  "pre-commit",
+  "pysentry-rs",
+  # pysentry resolves transitive dependencies through uv; without it, it audits only the
+  # direct dependencies' lower bounds.
+  "uv",
+]
+typecheck = [
+  "matplotlib",
+  "pandas-stubs",
+  "pyright",
+  "tqdm",
+  "xarray",
+]
 
 [tool.setuptools_scm]
 
@@ -158,7 +160,8 @@ dev = { features = [ "dev", "py314" ] }
 test312 = { features = [ "test", "py312" ] }
 test314 = { features = [ "test", "py314" ] }
 typecheck = { features = [ "typecheck", "py314" ] }
-lint = { features = [ "lint", "py314" ], no-default-feature = true }
+# The audit resolves for this Python, so lint stays on the floor, where backports install.
+lint = { features = [ "lint", "py312" ], no-default-feature = true }
 docs = { features = [ "docs", "py314" ], no-default-feature = true }
 
 [tool.pixi.feature.dev.tasks]
@@ -189,7 +192,10 @@ docs = { cmd = "zensical build --clean --strict", depends-on = [ "notebooks" ] }
 docs-serve = { cmd = "zensical serve", depends-on = [ "notebooks" ] }
 
 [tool.pixi.feature.lint.tasks]
-lint = "pre-commit run --all-files"
+lint = "pre-commit run --all-files && python scripts/lint_untracked.py && python scripts/lock_sdists.py"
+# Resolves the runtime dependencies and extras from PyPI, as a new install would, and checks
+# them; a new extra goes in scripts/audit-requirements.txt.
+audit = "pysentry-rs . --fail-on low --requirements-files scripts/audit-requirements.txt"
 pcupdate = "pre-commit autoupdate"
 spell = "codespell -w"
 
@@ -233,9 +239,10 @@ c-compiler = "*"
 cxx-compiler = "*"
 
 [tool.pixi.tasks]
-# Usage: pixi r release v0.1.0
-release = { cmd = "git tag -a {{ version }} -m {{ version }} && git push && git push --tags", args = [
+# Tags only a commit already on origin/main. An optional notes file becomes the tag message.
+release = { cmd = "git fetch origin main && git merge-base --is-ancestor HEAD origin/main && git tag -a {{ version }} {% if notes %}-F {{ notes }}{% else %}-m {{ version }}{% endif %} && git push origin refs/tags/{{ version }}", args = [
   { arg = "version" },
+  { arg = "notes", default = "" },
 ] }
 
 [tool.pixi.workspace]
@@ -352,15 +359,31 @@ lint.isort.required-imports = [ "from __future__ import annotations" ]
 ignore-words-list = "PERVIOUS,gage,gages,Carrer,anc,pervious"
 skip = "*.inp,*.out,__pycache__,_build,.mypy_cache,.git,./htmlcov,.pixi,pixi.lock,**.ipynb"
 
+[tool.vulture]
+paths = [ "src", "tests" ]
+ignore_names = [
+  # Named only inside a quoted cast() type, which vulture does not read.
+  "IO",
+  # pytest naming conventions.
+  "test_*",
+]
+ignore_decorators = [
+  "@property",
+  # pytest wires fixtures and parametrize arguments at collection time.
+  "@pytest.fixture",
+  "@pytest.mark.*",
+]
+# Pre-commit runs `vulture`; 80% keeps it to unused imports, arguments, and dead code.
+min_confidence = 80
+
 [tool.pyproject-fmt]
 expand_tables = [ "tool.git-cliff", "tool.pixi" ]
 
 [tool.pyright]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
-include = [ "src" ]
+include = [ "docs/examples", "src" ]
 ignore = [
-  "docs/examples/*.{py,ipynb}",
   "tests/*.py",
 ]
 # Third-party libs in scientific Python often lack complete stubs
@@ -397,6 +420,8 @@ paths.source = [ "src", "*/site-packages" ]
 report.exclude_lines = [
   "if sys.platform",
   "if TYPE_CHECKING:",
+  # Listing exclude_lines drops coverage's default pragma, so restate it.
+  "pragma: no cover",
 ]
 report.ignore_errors = true
 report.omit = [

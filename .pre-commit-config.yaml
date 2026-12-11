@@ -60,12 +60,12 @@ repos:
     types: [python]
     exclude: ^(tests|docs)/
 
-- repo: https://github.com/PyCQA/doc8
-  rev: v2.0.0
+- repo: https://github.com/jendrikseipp/vulture
+  rev: v2.16
   hooks:
-  - id: doc8
-    name: Check documentation formats with doc8
-    args: [--max-line-length, '100']
+  - id: vulture
+    name: Detect dead code with vulture
+    pass_filenames: false
 
 - repo: https://github.com/codespell-project/codespell
   rev: v2.4.2
@@ -92,7 +92,7 @@ repos:
   hooks:
   - id: actionlint
     files: .github/workflows/
-    args: [-ignore, SC1090, -ignore, SC2046, -ignore, SC2086, -ignore, SC2129, -ignore, SC2155, -ignore, property "date"]
+    args: [-ignore, SC1090, -ignore, SC2046, -ignore, SC2086, -ignore, SC2129, -ignore, SC2155]
 
 - repo: https://github.com/executablebooks/mdformat
   rev: 1.0.0
@@ -104,5 +104,5 @@ repos:
     - ruff
     - mdformat-config
     - mdformat-toc
-    args: [--wrap, '88']
-    exclude: ^docs/reference/
+    # mdformat-mkdocs brings mdformat-front-matters; unwrapped keeps front matter on one line.
+    args: [--wrap, '88', --wrap-front-matter, '0']
