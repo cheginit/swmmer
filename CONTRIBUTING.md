@@ -71,6 +71,17 @@ chore: bump ruff to v0.15.5
 docs: add example notebook for elevation grid
 ```
 
+## Updating the SWMM Engine
+
+The engine source is the `extern/Stormwater-Management-Model` submodule. pixi caches the
+editable build by `pyproject.toml`, so after moving the submodule rebuild the engine:
+
+```console
+touch pyproject.toml
+rm -rf .pixi/envs
+pixi install --all
+```
+
 ## Running Tests
 
 ```console
