@@ -184,14 +184,46 @@ def test_read_inp_does_not_read_numeric_transect_or_street_ids_as_heights(tmp_pa
     assert plot.read_inp(inp).xsections == {"C3": {"shape": "CIRCULAR", "height": 1.5}}
 
 
-def test_read_inp_skips_inline_comments_and_joins_repeated_sections(tmp_path):
-    path = tmp_path / "model.inp"
+def _two_node_inp(tmp_path, offsets, mode="DEPTH"):
+    path = tmp_path / "pipe.inp"
     path.write_text(
-        "[JUNCTIONS]\nJ1 10 3 ; 7 7 7\n[COORDINATES]\nJ1 0 0\nJ2 1 1\n[JUNCTIONS]\nJ2 9 2\n"
+        f"[OPTIONS]\nLINK_OFFSETS {mode}\n"
+        "[JUNCTIONS]\nJ1 10 3\n[OUTFALLS]\nJ2 8 FREE NO\n"
+        f"[CONDUITS]\nC1 J1 J2 100 0.01 {offsets}\n"
+        "[XSECTIONS]\nC1 CIRCULAR 1 0 0 0 1\n"
+        "[COORDINATES]\nJ1 0 0\nJ2 100 0\n"
     )
-    data = plot.read_inp(path)
-    assert set(data.nodes) == {"J1", "J2"}
-    assert data.nodes["J1"]["depth_max"] == 3
+    return path
+
+
+@pytest.mark.parametrize(
+    ("offsets", "mode", "ends"),
+    [("1 0.5", "DEPTH", [11.0, 8.5]), ("10.5 *", "ELEVATION", [10.5, 8.0])],
+)
+def test_profile_draws_pipes_at_their_offset_inverts(tmp_path, offsets, mode, ends):
+    _, ax = plot.plot_profile(_two_node_inp(tmp_path, offsets, mode), "J1", "J2")
+    line = next(ln for ln in ax.get_lines() if ln.get_label() == "pipe invert")
+    assert list(line.get_ydata()) == ends
+    plt.close("all")
+
+
+def test_profile_draws_a_pump_at_its_node_inverts(tmp_path):
+    path = tmp_path / "pump.inp"
+    path.write_text(
+        "[OPTIONS]\nLINK_OFFSETS ELEVATION\n"
+        "[JUNCTIONS]\nJ 10 3\nW 9 3\n[OUTFALLS]\nO 8 FREE NO\n"
+        "[CONDUITS]\nC J W 100 0.01 * *\n[PUMPS]\nP W O *\n"
+        "[COORDINATES]\nJ 0 0\nW 100 0\nO 200 0\n"
+    )
+    _, ax = plot.plot_profile(path, "J", "O")
+    # The pump has no offsets, so it runs from node invert to node invert, not from 0.
+    pipes = [
+        ln.get_ydata()
+        for ln in ax.get_lines()
+        if ln.get_linestyle() == "-" and ln.get_color() == "k"
+    ]
+    assert [list(y) for y in pipes] == [[10.0, 9.0], [9.0, 8.0]]
+    plt.close("all")
 
 
 def test_node_colors_share_one_scale(data: plot.InpData):
@@ -200,3 +232,13 @@ def test_node_colors_share_one_scale(data: plot.InpData):
     limits = {c.get_clim() for c in ax.collections if c.get_array() is not None}
     assert limits == {(0.0, float(len(values) - 1))}
     plt.close("all")
+
+
+def test_read_inp_skips_inline_comments_and_joins_repeated_sections(tmp_path):
+    path = tmp_path / "model.inp"
+    path.write_text(
+        "[JUNCTIONS]\nJ1 10 3 ; 7 7 7\n[COORDINATES]\nJ1 0 0\nJ2 1 1\n[JUNCTIONS]\nJ2 9 2\n"
+    )
+    data = plot.read_inp(path)
+    assert set(data.nodes) == {"J1", "J2"}
+    assert data.nodes["J1"]["depth_max"] == 3
