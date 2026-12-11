@@ -255,8 +255,8 @@ def _options(rows: list[_Row]) -> SWMMOptions:
     names = SWMMOptions._field_to_swmm  # noqa: SLF001  # pyright: ignore[reportPrivateUsage]
     to_field = {swmm: py for py, swmm in names.items()}
     types = {f.name: str(f.type) for f in dataclasses.fields(SWMMOptions)}
-    # Absent options are not written, so SWMM applies its own defaults; these three are
-    # SWMM's defaults and the generator reads them.
+    # An absent option stays None and goes unwritten, so SWMM applies its default; the
+    # generator reads these three, so they take SWMM's defaults here.
     kwargs: dict[str, Any] = dict.fromkeys(names)
     kwargs.update(flow_units="CFS", infiltration="HORTON", link_offsets="DEPTH")
     absent = (
