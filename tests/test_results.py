@@ -144,3 +144,12 @@ def test_threads_reading_one_file_get_their_own_series(res: SWMMResults):
     for thread in threads:
         thread.join()
     assert wrong == []
+
+
+def test_changing_a_returned_list_leaves_the_results_alone(res: SWMMResults):
+    res.node_names.sort()
+    res.times.clear()
+    assert res.to_pandas(NodeAttr.HEAD)["10"].iloc[0] == res.node_series("10", NodeAttr.HEAD)[0]
+    assert len(res.times) == res.n_periods
+    with pytest.raises(ValueError, match="read-only"):
+        res.times_hours[0] = 1.0
