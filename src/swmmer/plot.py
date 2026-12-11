@@ -8,8 +8,9 @@ peak flow or depth from :class:`swmmer.SWMMResults`) can be overlaid as colors.
 
 from __future__ import annotations
 
-__lazy_modules__ = ["collections", "re", "swmmer._paths"]
+__lazy_modules__ = ["collections", "math", "re", "swmmer._paths"]
 
+import math
 import re
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -302,6 +303,12 @@ def _draw_links(ax: Axes, data: InpData, values: Mapping[str, float] | None, cma
 def _draw_nodes(
     ax: Axes, data: InpData, values: Mapping[str, float] | None, cmap: str, labels: bool
 ) -> None:
+    # One colour scale for every node type, matching the one colorbar.
+    finite = [
+        float(v) for n, v in (values or {}).items() if n in data.nodes and math.isfinite(float(v))
+    ]
+    vmin, vmax = (min(finite), max(finite)) if finite else (None, None)
+    has_colorbar = False
     for node_type, (marker, color, size) in _NODE_STYLE.items():
         items = [(n, s) for n, s in data.nodes.items() if s["node_type"] == node_type]
         if not items:
@@ -314,14 +321,17 @@ def _draw_nodes(
                 ys,
                 c=[float(values.get(n, float("nan"))) for n, _ in items],
                 cmap=cmap,
+                vmin=vmin,
+                vmax=vmax,
                 marker=marker,
                 s=size,
                 edgecolor="black",
                 linewidths=0.5,
                 zorder=4,
             )
-            if node_type == "junction":
+            if not has_colorbar:
                 _colorbar(ax, sc, "node")
+                has_colorbar = True
         else:
             ax.scatter(
                 xs,
