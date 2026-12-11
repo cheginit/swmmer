@@ -234,3 +234,13 @@ def test_a_hot_start_with_another_node_order_raises(tmp_path, nodes):
     text = "[FILES]\nUSE HOTSTART hot.hsf\n" + nodes
     with pytest.raises(ValueError, match="hot start"):
         SWMMInputGenerator.from_inp(_model(tmp_path, text))
+
+
+def test_a_hyphenated_date_reads_as_a_date(tmp_path):
+    gen = SWMMInputGenerator.from_inp(_model(tmp_path, "[TIMESERIES]\nTS 2000-01-31 0:15 1.5\n"))
+    assert gen.timeseries["TS"] == [("2000-01-31", "0:15", 1.5)]
+
+
+def test_options_read_any_case(tmp_path):
+    gen = SWMMInputGenerator.from_inp(_model(tmp_path, "[OPTIONS]\nFORCE_MAIN_EQUATION d-w\n"))
+    assert gen.options.force_main_equation == "D-W"

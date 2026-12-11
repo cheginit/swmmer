@@ -131,6 +131,8 @@ _INFILTRATION_COLUMNS = {
     "CURVE_NUMBER": ["CurveNum", "HydCon", "DryTime"],
 }
 _STORAGE_HEAD = ["InvertElev", "MaxDepth", "InitDepth", "StorageCurve$"]
+# SWMM separates a date's parts with / or -, as in 01/31/2000, 2000-01-31, or JAN-31-2000.
+_DATE = re.compile(r"^\w+[-/]\w+[-/]\w+$")
 # What SWMM uses for an optional column a row leaves out, where the generator's
 # default differs.
 _OMITTED = {"ORIFICES": {"FlapGate": "NO"}, "WEIRS": {"FlapGate": "NO"}}
@@ -277,7 +279,13 @@ def _options(rows: list[_Row]) -> SWMMOptions:
                 int(number) if kind.startswith("int") and number.is_integer() else number
             )
         elif field in {"flow_units", "infiltration", "flow_routing", "link_offsets"} or (
-            field in {"inertial_damping", "normal_flow_limited", "surcharge_method"}
+            field
+            in {
+                "inertial_damping",
+                "normal_flow_limited",
+                "surcharge_method",
+                "force_main_equation",
+            }
         ):
             kwargs[field] = value.upper()
         else:
@@ -456,7 +464,7 @@ def _timeseries(rows: list[_Row]) -> dict[str, Any]:
         date = ""
         rest = cells
         while rest:
-            if "/" in rest[0]:
+            if _DATE.match(rest[0]):
                 date, *rest = rest
             time, value, *rest = rest
             points.append((date, time, float(value)) if date else (time, float(value)))
