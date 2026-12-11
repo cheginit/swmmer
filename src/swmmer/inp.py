@@ -150,6 +150,9 @@ class SWMMInputGenerator:
     # Map settings
     map_settings: dict[str, Any] = field(default_factory=dict)
 
+    # Sections the generator does not model (LID_CONTROLS, FILES, ...): name -> section text.
+    extra_sections: dict[str, str] = field(default_factory=dict)
+
     def _get_options(self) -> SWMMOptions:
         """Get options dataclass."""
         return self.options if self.options is not None else SWMMOptions()
@@ -632,8 +635,28 @@ class SWMMInputGenerator:
         if "Units" in self.map_settings:
             f.write(f"Units      {self.map_settings['Units']}\n")
 
+    def _write_extra_sections(self, f: TextIO) -> None:
+        """Write each extra section's text under its header, as given."""
+        for name, text in self.extra_sections.items():
+            f.write(f"\n[{name}]\n{text}")
+            if not text.endswith("\n"):
+                f.write("\n")
+
+    @classmethod
+    def _modeled_sections(cls) -> frozenset[str]:
+        """Return the sections the generator writes; each ``_write_<section>`` writes one."""
+        return frozenset(
+            name.removeprefix("_write_").upper()
+            for name in vars(cls)
+            if name.startswith("_write_") and name != "_write_extra_sections"
+        )
+
     def _check_parents(self) -> None:
         """Raise for an entry whose element is missing, since its section would drop it."""
+        modeled = self._modeled_sections()
+        if modeled := [name for name in self.extra_sections if name.upper() in modeled]:
+            msg = f"extra_sections holds sections the generator writes itself: {modeled}"
+            raise ValueError(msg)
         if no_shape := [name for name in self.xsections if name in {*self.pumps, *self.outlets}]:
             msg = (
                 f"xsections entries name pumps or outlets, which have no cross-section: {no_shape}"
@@ -688,8 +711,9 @@ class SWMMInputGenerator:
         OSError
             If the parent directory cannot be created.
         ValueError
-            If an element name is empty or contains whitespace, or a subarea,
-            infiltration, or cross-section entry has no element.
+            If an element name is empty or contains whitespace, a subarea,
+            infiltration, or cross-section entry has no element, or
+            ``extra_sections`` names a section the generator writes itself.
 
         """
         self._check_names()
@@ -730,6 +754,7 @@ class SWMMInputGenerator:
         self._write_aquifers(f)
         self._write_groundwater(f)
         self._write_controls(f)
+        self._write_extra_sections(f)
         self._write_tags(f)
         self._write_map(f)
         self._write_coordinates(f)

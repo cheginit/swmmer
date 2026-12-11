@@ -343,3 +343,19 @@ def test_storage_depth_follows_the_units_own_curve_in_si(tmp_path):
         depth = res.node_series("S1", NodeAttr.DEPTH)[0]
         volume = res.node_series("S1", NodeAttr.VOLUME)[0]
     assert a0 * depth + a1 / (a2 + 1) * depth ** (a2 + 1) == pytest.approx(volume, rel=1e-3)
+
+
+def test_extra_sections_reach_the_engine(tmp_path):
+    lid = {
+        "LID_CONTROLS": "RB RB\nRB STORAGE 1.2 0.75 0.5 0\nRB DRAIN 1 0.5 0 6 0 0\n",
+        "LID_USAGE": "S1 RB 10 1 1 0 25 1",
+    }
+    rpt = run_model(_rain_free(extra_sections=lid), tmp_path)
+    assert "LID Performance Summary" in rpt
+    assert "\n[LID_USAGE]\nS1 RB 10 1 1 0 25 1\n" in (tmp_path / "model.inp").read_text()
+
+
+@pytest.mark.parametrize("name", ["OPTIONS", "Polygons", "xsections"])
+def test_extra_sections_refuse_a_section_the_generator_writes(tmp_path, name):
+    with pytest.raises(ValueError, match="writes itself"):
+        build_model(extra_sections={name: "x"}).generate(tmp_path / "model.inp")
