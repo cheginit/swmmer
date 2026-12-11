@@ -134,6 +134,8 @@ _STORAGE_HEAD = ["InvertElev", "MaxDepth", "InitDepth", "StorageCurve$"]
 # What SWMM uses for an optional column a row leaves out, where the generator's
 # default differs.
 _OMITTED = {"ORIFICES": {"FlapGate": "NO"}, "WEIRS": {"FlapGate": "NO"}}
+_NODE_SECTIONS = ("JUNCTIONS", "OUTFALLS", "STORAGE", "DIVIDERS")
+_LINK_SECTIONS = ("CONDUITS", "PUMPS", "ORIFICES", "WEIRS", "OUTLETS")
 _SEEPAGE = ["Psi", "Ksat", "IMD"]
 
 
@@ -183,8 +185,8 @@ def _props(section: str, name: str, cells: list[str], columns: list[str]) -> dic
     }
 
 
-def _sections(data: bytes) -> tuple[dict[str, list[_Row]], dict[str, list[str]]]:
-    """Split ``.inp`` bytes into rows of tokens and the raw lines of every section.
+def _sections(data: bytes) -> tuple[dict[str, list[_Row]], dict[str, list[str]], list[str]]:
+    """Split ``.inp`` bytes into rows of tokens, raw lines, and the order of headers.
 
     Text from ``;`` to the end of a line is a comment, as SWMM reads it.  Each token
     decodes on its own, as ``SWMMResults`` decodes each element name.
@@ -192,11 +194,13 @@ def _sections(data: bytes) -> tuple[dict[str, list[_Row]], dict[str, list[str]]]
     rows: dict[str, list[_Row]] = defaultdict(list)
     raw: dict[str, list[str]] = defaultdict(list)
     seen: dict[str, bytes] = {}
+    order: list[str] = []
     current = ""
     for line in data.splitlines():
         stripped = line.strip()
         if header := re.match(rb"^\[(\w+)\]", stripped):
             current = header.group(1).decode().upper()
+            order.append(current)
             rows[current]
             raw[current]
             continue
@@ -216,7 +220,7 @@ def _sections(data: bytes) -> tuple[dict[str, list[_Row]], dict[str, list[str]]]
             tokens.append(text)
         if tokens:
             rows[current].append(tokens)
-    return rows, raw
+    return rows, raw, order
 
 
 def _keyed(section: str, rows: list[_Row], columns: list[str]) -> dict[str, dict[str, Any]]:
@@ -529,13 +533,44 @@ def _map(rows: list[_Row]) -> dict[str, Any]:
     return out
 
 
+def _check_hotstart_order(rows: dict[str, list[_Row]], order: list[str]) -> None:
+    """Raise when a hot start file would restore other nodes or links than it saved.
+
+    SWMM numbers nodes and links in section order and a hot start file restores them
+    by number; the generator writes its own section order.
+    """
+    files = rows.get("FILES", [])
+    if not any(row[0].upper() == "USE" and row[1].upper() == "HOTSTART" for row in files):
+        return
+    for kinds in (_NODE_SECTIONS, _LINK_SECTIONS):
+        in_file = [section for section in order if section in kinds]
+        if in_file != [section for section in kinds if section in rows]:
+            msg = (
+                f"a hot start file restores {in_file} by number, in an order the generator changes"
+            )
+            raise ValueError(msg)
+
+
+def _complete(kwargs: dict[str, Any]) -> None:
+    """Fill in SWMM's values for omitted columns; raise for rows SWMM leaves at zero."""
+    for section, omitted in _OMITTED.items():
+        for props in kwargs.get(section.lower(), {}).values():
+            for key, value in omitted.items():
+                props.setdefault(key, value)
+    for section in ("subareas", "infiltration"):
+        if missing := sorted(set(kwargs.get("subcatchments", {})) - set(kwargs.get(section, {}))):
+            # SWMM leaves the parameters zero; the generator would write its defaults.
+            msg = f"subcatchments {missing} have no [{section.upper()}] row"
+            raise ValueError(msg)
+
+
 def read_inp_sections(data: bytes, modeled: frozenset[str]) -> dict[str, Any]:
     """Return :class:`SWMMInputGenerator` keyword arguments for the model in ``data``.
 
     ``modeled`` names the sections the generator writes; every other section goes
     to ``extra_sections`` as its text.
     """
-    rows, raw = _sections(data)
+    rows, raw, order = _sections(data)
     options = _options(rows.get("OPTIONS", []))
     infiltration = options.infiltration.removeprefix("MODIFIED_")
     readers: dict[str, tuple[str, Callable[[list[_Row]], Any]]] = {
@@ -578,6 +613,7 @@ def read_inp_sections(data: bytes, modeled: frozenset[str]) -> dict[str, Any]:
         for section in _COLUMNS
         if section != "INFLOWS"
     }
+    _check_hotstart_order(rows, order)
     # A file without [REPORT] gets SWMM's report, which differs from ReportOptions().
     kwargs: dict[str, Any] = {"options": options, "report": _report([]), "extra_sections": {}}
     for section in rows:
@@ -597,8 +633,5 @@ def read_inp_sections(data: bytes, modeled: frozenset[str]) -> dict[str, Any]:
         else:
             msg = f"no reader for [{section}]"
             raise NotImplementedError(msg)
-    for section, omitted in _OMITTED.items():
-        for props in kwargs.get(section.lower(), {}).values():
-            for key, value in omitted.items():
-                props.setdefault(key, value)
+    _complete(kwargs)
     return kwargs
