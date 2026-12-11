@@ -18,7 +18,7 @@ from swmmer import (
     run_swmm,
     write_rain_dat,
 )
-from swmmer.defaults import GroundwaterDefaults, RaingageDefaults
+from swmmer.defaults import GroundwaterDefaults, RaingageDefaults, ReportOptions
 
 
 def build_model(**sections: Any) -> SWMMInputGenerator:
@@ -422,3 +422,31 @@ def test_a_pollutant_inflow_without_a_type_runs_as_a_concentration(tmp_path):
     run_model(gen, tmp_path)
     row = _section_row((tmp_path / "model.inp").read_text(), "INFLOWS", "J1")
     assert row[:4] == ["J1", "TSS", "C", "CONCEN"]
+
+
+def test_a_long_report_list_reaches_every_named_node(tmp_path):
+    # SWMM reads at most 40 tokens per line.
+    names = [f"J{i}" for i in range(1, 51)]
+    junctions = {n: {"invert_elev": 60 - i, "max_depth": 3} for i, n in enumerate(names)}
+    conduits = {
+        f"C{i}": {"inlet_node": a, "outlet_node": b, "length": 10}
+        for i, (a, b) in enumerate(zip(names, [*names[1:], "O1"]))
+    }
+    gen = _rain_free(
+        junctions=junctions,
+        outfalls={"O1": {"invert_elev": 5}},
+        conduits=conduits,
+        xsections={c: {"geom1": 0.5} for c in conduits},
+        subcatchments={},
+        report=ReportOptions(nodes=" ".join(names)),
+    )
+    _, out = run_swmm(gen.generate(tmp_path / "model.inp"))
+    with SWMMResults(out) as res:
+        assert res.node_names == names
+
+
+def test_a_long_report_list_keeps_a_quoted_name_whole():
+    names = [f"J{i}" for i in range(38)] + ['"J spaced"']
+    lines = ReportOptions(nodes=" ".join(names)).to_inp_section().splitlines()
+    nodes = [line for line in lines if line.startswith("NODES")]
+    assert nodes == ["NODES                " + " ".join(names)]

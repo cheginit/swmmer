@@ -15,11 +15,12 @@ Every default is in SI units (m, m^2, mm, mm/hr, and the SI weir coefficient).
 
 from __future__ import annotations
 
-__lazy_modules__ = ["ast", "collections.abc", "datetime", "inspect", "numpy", "pathlib"]
+__lazy_modules__ = ["ast", "collections.abc", "datetime", "inspect", "numpy", "pathlib", "re"]
 
 import ast
 import functools
 import inspect
+import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
@@ -437,10 +438,18 @@ class ReportOptions:
         lines = [
             f"INPUT                {self.input_report}",
             f"CONTROLS             {self.controls}",
-            f"SUBCATCHMENTS        {self.subcatchments}",
-            f"NODES                {self.nodes}",
-            f"LINKS                {self.links}",
         ]
+        for key, value in (
+            ("SUBCATCHMENTS", self.subcatchments),
+            ("NODES", self.nodes),
+            ("LINKS", self.links),
+        ):
+            # A quoted name may hold spaces; SWMM reads it as one token.
+            names = re.findall(r'"[^"]*"|\S+', value)
+            # SWMM reads at most 40 tokens per line, the keyword included.
+            lines.extend(
+                f"{key:<20} {' '.join(names[i : i + 39])}" for i in range(0, len(names), 39)
+            )
         return "\n".join(lines)
 
 
