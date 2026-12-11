@@ -781,7 +781,6 @@ class SWMMInputGenerator:
         self._write_title(f)
         self._write_options(f)
         self._write_evaporation(f)
-        self._write_report(f)
         self._write_raingages(f)
         self._write_subcatchments(f)
         self._write_subareas(f)
@@ -817,5 +816,8 @@ class SWMMInputGenerator:
         self._write_coordinates(f)
         self._write_vertices(f)
         self._write_polygons(f)
+        # Last, as SWMM's own files have it: SWMM checks a transect when the next
+        # section starts, so [TRANSECTS] must not end the file.
+        self._write_report(f)
         filepath.write_text(f.getvalue(), encoding="utf-8")
         return filepath

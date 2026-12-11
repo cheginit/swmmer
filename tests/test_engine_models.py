@@ -78,7 +78,7 @@ def test_timeseries_list_rows_format_datetimes(tmp_path):
         },
     )
     text = gen.generate(tmp_path / "ts.inp").read_text()
-    rows = text.split("[TIMESERIES]")[1].splitlines()
+    rows = text.split("[TIMESERIES]")[1].split("\n[")[0].splitlines()
     assert [r.split() for r in rows if r.strip() and not r.startswith(";")] == [
         ["A", "01/01/2000", "06:30:00", "1.5"],
         ["B", "01/01/2000", "06:30", "2.5"],
@@ -386,3 +386,16 @@ def test_irregular_conduit_without_its_transect_raises(tmp_path):
 def test_transect_needs_matching_stations_and_elevations(tmp_path, props):
     with pytest.raises(ValueError, match="at least two stations"):
         _rain_free(transects={"T1": props}).generate(tmp_path / "model.inp")
+
+
+def test_a_transect_in_the_last_modeled_section_runs(tmp_path):
+    # SWMM checks a transect only when the next section starts.
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000", end_time="06:00:00"),
+        junctions={"J1": {"invert_elev": 10, "max_depth": 3}},
+        outfalls={"O1": {"invert_elev": 9}},
+        conduits={"C1": {"inlet_node": "J1", "outlet_node": "O1", "length": 100}},
+        xsections={"C1": {"shape": "IRREGULAR", "geom1": "T1"}},
+        transects={"T1": dict(_CHANNEL)},
+    )
+    run_model(gen, tmp_path)
