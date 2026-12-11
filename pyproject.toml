@@ -184,8 +184,8 @@ docs = { features = [ "docs", "py314" ], no-default-feature = true }
 [tool.pixi.feature.dev.tasks]
 # Preview unreleased changes without writing to CHANGELOG.md
 changelog = "git cliff -c pyproject.toml --unreleased"
-# Update CHANGELOG.md with all unreleased commits
-changelog-update = "git cliff -c pyproject.toml -o CHANGELOG.md"
+# Add the unreleased commits to CHANGELOG.md as the given version
+changelog-update = { cmd = "python scripts/changelog_update.py {{ version }}", args = [ { arg = "version" } ] }
 # Sync all percent-format .py scripts → paired .ipynb files
 nb-sync = "jupytext --sync docs/examples/*.py"
 # Execute all notebooks in-place (requires .ipynb to exist; run nb-sync first).
