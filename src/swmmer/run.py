@@ -733,7 +733,9 @@ class SWMMResults:
         it rather than assuming it.  Cheap and cached -- prefer this (or
         :attr:`times64`) over :attr:`times` for long simulations.
         """
-        return (self._date_nums() - self._start_date_num) * 24.0
+        hours = (self._date_nums() - self._start_date_num) * 24.0
+        hours.flags.writeable = False  # cached, so shared by every caller
+        return hours
 
     @cached_property
     def times64(self) -> NDArray[np.datetime64]:
@@ -743,9 +745,15 @@ class SWMMResults:
         period instead of a Python :class:`~datetime.datetime` object each.
         """
         seconds = np.rint(self._date_nums() * 86400.0).astype("int64")
-        return np.datetime64("1899-12-30", "s") + seconds.astype("timedelta64[s]")
+        stamps = np.datetime64("1899-12-30", "s") + seconds.astype("timedelta64[s]")
+        stamps.flags.writeable = False  # cached, so shared by every caller
+        return stamps
 
     @cached_property
+    def _datetimes(self) -> tuple[datetime, ...]:
+        return tuple(_swmm_date_to_datetime(d) for d in self._date_nums().tolist())
+
+    @property
     def times(self) -> list[datetime]:
         """Reporting timestamps as :class:`~datetime.datetime` objects.
 
@@ -760,25 +768,25 @@ class SWMMResults:
             One timestamp per reporting period.
 
         """
-        return [_swmm_date_to_datetime(d) for d in self._date_nums().tolist()]
+        return list(self._datetimes)
 
     # -- element names (cached; built once from the name index) ----------
-    @cached_property
+    @property
     def node_names(self) -> list[str]:
         """Node names in the output file, in element order."""
         return list(self._name_index(_NODE, self.n_node))
 
-    @cached_property
+    @property
     def link_names(self) -> list[str]:
         """Link names in the output file, in element order."""
         return list(self._name_index(_LINK, self.n_link))
 
-    @cached_property
+    @property
     def subcatchment_names(self) -> list[str]:
         """Subcatchment names in the output file, in element order."""
         return list(self._name_index(_SUBCATCH, self.n_subcatch))
 
-    @cached_property
+    @property
     def pollutant_names(self) -> list[str]:
         """Pollutant names in the output file, in the order of their result columns."""
         return list(self._name_index(_POLLUT, self._n_pollutants))

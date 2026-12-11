@@ -224,8 +224,9 @@ def test_times64_matches_times_and_is_compact():
         assert res.times64.dtype == np.dtype("datetime64[s]")
         assert res.times64.shape == (res.n_periods,)
         assert np.array_equal(res.times64, np.array(res.times, dtype="datetime64[s]"))
-        # cached_property returns the same object on repeat access
-        assert res.times is res.times
+        # Each access returns a new list, so a caller's change stays its own.
+        assert res.times == res.times
+        assert res.times is not res.times
 
 
 # --- to_pandas / to_xarray (optional deps; present in this env) --------------
