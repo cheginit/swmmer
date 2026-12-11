@@ -359,3 +359,30 @@ def test_extra_sections_reach_the_engine(tmp_path):
 def test_extra_sections_refuse_a_section_the_generator_writes(tmp_path, name):
     with pytest.raises(ValueError, match="writes itself"):
         build_model(extra_sections={name: "x"}).generate(tmp_path / "model.inp")
+
+
+_CHANNEL = {"stations": [0, 2, 4, 6, 8, 10], "elevations": [2, 1, 0, 0, 1, 2]}
+
+
+def test_irregular_conduit_with_a_transect_runs_in_the_engine(tmp_path):
+    gen = _rain_free(
+        xsections={"C1": {"shape": "IRREGULAR", "geom1": "T1"}},
+        transects={"T1": {**_CHANNEL, "n_left": 0.05, "l_factor": 1.5, "w_factor": 1.2}},
+    )
+    run_model(gen, tmp_path)
+    text = (tmp_path / "model.inp").read_text()
+    # SWMM reads the factors from the eighth to tenth tokens, after two unused zeros.
+    x1 = "X1 T1 6 0 10 0 0 1.5 1.2 0\n"
+    assert f"NC 0.05 0.035 0.035\n{x1}GR 2 0  1 2  0 4  0 6  1 8\nGR 2 10\n" in text
+
+
+def test_irregular_conduit_without_its_transect_raises(tmp_path):
+    gen = _rain_free(xsections={"C1": {"shape": "IRREGULAR", "geom1": "T1"}})
+    with pytest.raises(ValueError, match="T1"):
+        gen.generate(tmp_path / "model.inp")
+
+
+@pytest.mark.parametrize("props", [{}, {"stations": [0, 1], "elevations": [1]}])
+def test_transect_needs_matching_stations_and_elevations(tmp_path, props):
+    with pytest.raises(ValueError, match="at least two stations"):
+        _rain_free(transects={"T1": props}).generate(tmp_path / "model.inp")

@@ -40,6 +40,7 @@ from swmmer.defaults import (
     SubareaDefaults,
     SubcatchmentDefaults,
     SWMMOptions,
+    TransectDefaults,
     WashoffDefaults,
     WeirDefaults,
     XSectionDefaults,
@@ -113,6 +114,8 @@ class SWMMInputGenerator:
     weirs: dict[str, dict[str, Any]] = field(default_factory=dict)
     outlets: dict[str, dict[str, Any]] = field(default_factory=dict)
     xsections: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Irregular channel shapes that IRREGULAR cross-sections name in Geom1.
+    transects: dict[str, dict[str, Any]] = field(default_factory=dict)
     losses: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     # Inflows
@@ -381,6 +384,16 @@ class SWMMInputGenerator:
             if not props and link in self.weirs:
                 props = self._weir_xsection(link, weir_defaults)
             f.write(defaults.to_inp_row(link, **(props or {})) + "\n")
+
+    def _write_transects(self, f: TextIO) -> None:
+        """Write TRANSECTS section."""
+        if not self.transects:
+            return
+        defaults = TransectDefaults()
+        f.write("\n[TRANSECTS]\n;;Transect Data in HEC-2 format\n")
+        f.writelines(
+            defaults.to_inp_row(name, **props) + "\n" for name, props in self.transects.items()
+        )
 
     def _write_losses(self, f: TextIO) -> None:
         """Write LOSSES section."""
@@ -663,6 +676,14 @@ class SWMMInputGenerator:
             )
             raise ValueError(msg)
         links = {*self.conduits, *self.orifices, *self.weirs}
+        if missing := sorted(
+            str(props.get("Geom1", props.get("geom1")))
+            for props in self.xsections.values()
+            if str(props.get("Shape", props.get("shape", ""))).upper() == "IRREGULAR"
+            and props.get("Geom1", props.get("geom1")) not in self.transects
+        ):
+            msg = f"IRREGULAR cross-sections name transects that are not defined: {missing}"
+            raise ValueError(msg)
         for section, entries, parents in (
             ("subareas", self.subareas, self.subcatchments),
             ("infiltration", self.infiltration, self.subcatchments),
@@ -713,7 +734,8 @@ class SWMMInputGenerator:
         ValueError
             If an element name is empty or contains whitespace, a subarea,
             infiltration, or cross-section entry has no element, or
-            ``extra_sections`` names a section the generator writes itself.
+            ``extra_sections`` names a section the generator writes itself, or an
+            IRREGULAR cross-section names a transect that is not defined.
 
         """
         self._check_names()
@@ -739,6 +761,7 @@ class SWMMInputGenerator:
         self._write_weirs(f)
         self._write_outlets(f)
         self._write_xsections(f)
+        self._write_transects(f)
         self._write_losses(f)
         self._write_inflows(f)
         self._write_dwf(f)

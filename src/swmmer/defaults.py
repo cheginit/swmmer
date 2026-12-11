@@ -994,6 +994,65 @@ class XSectionDefaults:
 
 
 @dataclass
+class TransectDefaults:
+    """Default values for an irregular-channel transect (``[TRANSECTS]``, HEC-2 format).
+
+    Stations and elevations have no default: pass ``Stations`` and ``Elevations``, in
+    model length units, from left to right.  The bank stations default to the first and
+    last station, so the whole section is main channel, and the overbank roughness
+    defaults to the channel's.
+    """
+
+    n_channel: float = 0.035
+    n_left: float | None = None
+    n_right: float | None = None
+    x_left: float | None = None
+    x_right: float | None = None
+    l_factor: float = 0.0  # meander modifier; 0 means none
+    w_factor: float = 0.0  # station width multiplier; 0 means none
+    e_offset: float = 0.0  # added to every elevation
+
+    @_reject_unknown_keys
+    def to_inp_row(self, name: str, **overrides: Any) -> str:
+        """Generate the NC, X1, and GR lines of one transect."""
+        stations = [float(x) for x in overrides.get("Stations", overrides.get("stations", []))]
+        elevations = [
+            float(y) for y in overrides.get("Elevations", overrides.get("elevations", []))
+        ]
+        if len(stations) != len(elevations) or len(stations) < 2:
+            msg = (
+                f"transect {name!r} needs at least two stations, one elevation each:"
+                f" got {len(stations)} stations and {len(elevations)} elevations"
+            )
+            raise ValueError(msg)
+        n_channel = overrides.get("Nchannel", overrides.get("n_channel", self.n_channel))
+        n_left = overrides.get("Nleft", overrides.get("n_left", self.n_left))
+        n_right = overrides.get("Nright", overrides.get("n_right", self.n_right))
+        x_left = overrides.get("Xleft", overrides.get("x_left", self.x_left))
+        x_right = overrides.get("Xright", overrides.get("x_right", self.x_right))
+        x1 = [
+            name,
+            len(stations),
+            stations[0] if x_left is None else x_left,
+            stations[-1] if x_right is None else x_right,
+            0,
+            0,
+            overrides.get("Lfactor", overrides.get("l_factor", self.l_factor)),
+            overrides.get("Wfactor", overrides.get("w_factor", self.w_factor)),
+            overrides.get("Eoffset", overrides.get("e_offset", self.e_offset)),
+        ]
+        nc = [n_channel if n is None else n for n in (n_left, n_right)] + [n_channel]
+        pairs = [f"{_format_value(y)} {_format_value(x)}" for x, y in zip(stations, elevations)]
+        lines = [
+            "NC " + " ".join(_format_value(n) for n in nc),
+            "X1 " + " ".join(_format_value(v) for v in x1),
+            # HEC-2 holds five elevation-station pairs per GR line.
+            *("GR " + "  ".join(pairs[i : i + 5]) for i in range(0, len(pairs), 5)),
+        ]
+        return "\n".join(lines)
+
+
+@dataclass
 class LossDefaults:
     """Default values for link losses."""
 

@@ -248,6 +248,7 @@ _DIMENSIONLESS = {
     "OutletDefaults": {"qexpon"},
     "RaingageDefaults": {"scf"},
     "SubareaDefaults": {"n_imperv", "n_perv", "pct_zero"},
+    "TransectDefaults": {"n_channel"},
     "WeirDefaults": {"xsection_side_slope"},
     "XSectionDefaults": {"barrels"},
 }
