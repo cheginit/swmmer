@@ -15,8 +15,7 @@ NRCS rainfall-distribution type (NRCS TR-55, Appendix B):
 Florida-focused models should use **Type III**; the type is configurable.
 
 The dimensionless cumulative fractions are the classic TP-149 / TR-55 24-hour
-ordinates shipped by HEC-HMS and HydroCAD (Type II reaches 0.663 of the
-24-hour depth by hour 12).  NEH-630's hour-12 value of 0.476 belongs to a
+ordinates (Type II reaches 0.663 of the 24-hour depth by hour 12).  NEH-630's hour-12 value of 0.476 belongs to a
 different published table.
 """
 
