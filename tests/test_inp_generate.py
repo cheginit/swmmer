@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from swmmer import SWMMInputGenerator, SWMMOptions, plot
@@ -570,3 +571,25 @@ def test_generate_writes_through_an_existing_link_and_keeps_its_mode(tmp_path: P
     assert link.is_symlink()
     assert "[OPTIONS]" in real.read_text()
     assert real.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("value", [None, float("nan"), np.float32("inf")])
+def test_a_missing_value_in_a_row_raises(value):
+    from swmmer.defaults import JunctionDefaults, TransectDefaults
+
+    with pytest.raises(ValueError, match="JunctionDefaults row 'J'"):
+        JunctionDefaults().to_inp_row("J", InvertElev=10, MaxDepth=value, PondedArea=200)
+    if value is not None:  # a station list takes numbers only
+        with pytest.raises(ValueError, match="TransectDefaults row 'T'"):
+            TransectDefaults().to_inp_row("T", stations=[0, 1, 2], elevations=[1, value, 1])
+
+
+def test_none_stays_where_a_row_gives_it_a_meaning():
+    from swmmer.defaults import PumpDefaults, TransectDefaults
+
+    pump = PumpDefaults().to_inp_row("P", inlet_node="J", outlet_node="O", pump_curve=None)
+    assert pump.split()[3] == "*"  # an ideal pump
+    transect = TransectDefaults().to_inp_row(
+        "T", stations=[0, 1, 2], elevations=[1, 0, 1], x_left=None
+    )
+    assert transect.splitlines()[1].split()[3] == "0"  # the first station

@@ -86,9 +86,19 @@ WashoffFunction = Literal["NONE", "EXP", "RC", "EMC"]
 NormalizerType = Literal["AREA", "CURBLENGTH"]
 
 
+class _MissingValueError(ValueError):
+    """A row column resolved to None, NaN, or infinity."""
+
+
 def _format_value(value: Any) -> str:
-    """Format a value for INP file output."""
-    if value is None or value == "":
+    """Format a value for INP file output; None and non-finite numbers raise.
+
+    SWMM splits a row on whitespace, so an empty cell shifts every later column, and it
+    reads ``nan`` as a number.
+    """
+    if value is None or (isinstance(value, (float, np.floating)) and not np.isfinite(value)):
+        raise _MissingValueError(repr(value))
+    if value == "":
         return ""
     if isinstance(value, (bool, np.bool_)):
         return "YES" if value else "NO"
@@ -130,7 +140,10 @@ def _keys_read_by_rows() -> dict[str, frozenset[str]]:
 
 
 def _reject_unknown_keys[R: Callable[..., str]](row: R) -> R:
-    """Make ``row`` raise TypeError for an override key it never reads, as for a bad keyword."""
+    """Make ``row`` raise TypeError for an override key it never reads, as for a bad keyword.
+
+    A column that resolves to None, NaN, or infinity raises ValueError naming the row.
+    """
     owner = row.__qualname__.split(".")[0]
     # The row's own arguments after self, which a caller may also pass by keyword.
     formal = [
@@ -141,12 +154,16 @@ def _reject_unknown_keys[R: Callable[..., str]](row: R) -> R:
 
     @functools.wraps(row)
     def checked(self: Any, *args: Any, **overrides: Any) -> str:
+        ids = ", ".join(map(repr, [*args, *(overrides[p] for p in formal if p in overrides)]))
         known = _keys_read_by_rows().get(owner)
         if known is not None and (unknown := sorted(set(overrides) - known - set(formal))):
-            ids = [*args, *(overrides[p] for p in formal if p in overrides)]
-            msg = f"{owner} row {', '.join(map(repr, ids))}: unknown override keys {unknown}"
+            msg = f"{owner} row {ids}: unknown override keys {unknown}"
             raise TypeError(msg)
-        return row(self, *args, **overrides)
+        try:
+            return row(self, *args, **overrides)
+        except _MissingValueError as exc:
+            msg = f"{owner} row {ids}: a column holds {exc}; SWMM needs a value"
+            raise ValueError(msg) from None
 
     return cast("R", checked)
 
