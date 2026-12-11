@@ -12,9 +12,9 @@ from dataclasses import dataclass, field, fields
 from datetime import date, datetime, time
 from io import StringIO
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Self
 
-from swmmer._paths import prepare_output_file
+from swmmer._paths import prepare_output_file, resolve_input_file
 from swmmer.defaults import (
     AquiferDefaults,
     BuildupDefaults,
@@ -155,6 +155,49 @@ class SWMMInputGenerator:
 
     # Sections the generator does not model (LID_CONTROLS, FILES, ...): name -> section text.
     extra_sections: dict[str, str] = field(default_factory=dict)
+
+    @classmethod
+    def _modeled_sections(cls) -> frozenset[str]:
+        """Return the sections the generator writes; each ``_write_<section>`` writes one."""
+        return frozenset(
+            name.removeprefix("_write_").upper()
+            for name in vars(cls)
+            if name.startswith("_write_") and name != "_write_extra_sections"
+        )
+
+    @classmethod
+    def from_inp(cls, path: str | Path) -> Self:
+        """Read a SWMM input file into a generator that writes the same model.
+
+        Each section the generator models is read into its field, with numbers as
+        floats; any other section (LID_CONTROLS, FILES, ...) goes to
+        ``extra_sections`` as its text.  Comments are dropped.
+
+        Parameters
+        ----------
+        path : str or Path
+            The ``.inp`` file.
+
+        Returns
+        -------
+        SWMMInputGenerator
+            The model; :meth:`generate` writes it back.
+
+        Raises
+        ------
+        FileNotFoundError
+            If ``path`` does not exist.
+        ValueError
+            If the file holds data a modeled section cannot keep: an option,
+            report, or evaporation keyword the generator does not write, a
+            second row for one name, or a row with more values than the
+            generator writes.  Writing such a model back would change it.
+
+        """
+        from swmmer._inp_reader import read_inp_sections
+
+        data = resolve_input_file(path, what="SWMM input file").read_bytes()
+        return cls(**read_inp_sections(data, cls._modeled_sections()))
 
     def _get_options(self) -> SWMMOptions:
         """Get options dataclass."""
@@ -654,15 +697,6 @@ class SWMMInputGenerator:
             f.write(f"\n[{name}]\n{text}")
             if not text.endswith("\n"):
                 f.write("\n")
-
-    @classmethod
-    def _modeled_sections(cls) -> frozenset[str]:
-        """Return the sections the generator writes; each ``_write_<section>`` writes one."""
-        return frozenset(
-            name.removeprefix("_write_").upper()
-            for name in vars(cls)
-            if name.startswith("_write_") and name != "_write_extra_sections"
-        )
 
     def _check_parents(self) -> None:
         """Raise for an entry whose element is missing, since its section would drop it."""
