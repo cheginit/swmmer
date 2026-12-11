@@ -97,9 +97,13 @@ The changelog is maintained by [git-cliff](https://git-cliff.org) and generated
 automatically from conventional commit messages.
 
 ```console
-pixi r changelog        # preview unreleased changes
-pixi r changelog-update # write them to CHANGELOG.md
+pixi r changelog                   # preview unreleased changes
+pixi r changelog-update v<version> # add them to CHANGELOG.md as that release
 ```
+
+Earlier sections stay as written. `pixi r release v<version> [notes-file]` tags a commit
+already on `origin/main` and pushes the tag, which builds the wheels and publishes them
+to PyPI.
 
 ## Submitting Changes
 
