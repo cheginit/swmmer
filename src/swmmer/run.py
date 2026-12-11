@@ -483,8 +483,9 @@ class SWMMResults:
     n_periods : int
         Number of reporting periods.
     start_date : datetime
-        Origin of the output time axis: one ``report_step`` before the first
-        reporting period.
+        Origin of the output time axis as SWMM saves it: one ``report_step`` before
+        the first reporting period, or two when the report start falls between
+        report steps.
 
     Examples
     --------
@@ -765,8 +766,7 @@ class SWMMResults:
     def times(self) -> list[datetime]:
         """Reporting timestamps as :class:`~datetime.datetime` objects.
 
-        Read from the file's stored per-period dates (authoritative); the first
-        period is one ``report_step`` after the start.  This materializes one
+        Read from the file's stored per-period dates (authoritative).  This materializes one
         Python object per period -- for long runs prefer :attr:`times_hours` or
         :attr:`times64`.
 
