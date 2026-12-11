@@ -37,12 +37,14 @@ __lazy_modules__ = [
     "shutil",
     "subprocess",
     "swmmer._paths",
+    "threading",
 ]
 
 import ctypes as ct
 import importlib
 import shutil
 import subprocess
+import threading
 from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from enum import IntEnum
@@ -421,6 +423,28 @@ def run_swmm(
     return rpt, out
 
 
+class _Serialized:
+    """Calls into a ``libswmm-output`` handle one at a time.
+
+    Each call seeks and reads one shared file, so two threads interleaving inside the
+    library read each other's records.
+    """
+
+    def __init__(self, lib: ct.CDLL) -> None:
+        self._lib = lib
+        self._lock = threading.Lock()
+
+    def __getattr__(self, name: str) -> Callable[..., Any]:
+        fn = getattr(self._lib, name)
+
+        def call(*args: Any) -> Any:
+            with self._lock:
+                return fn(*args)
+
+        call.__name__ = name
+        return call
+
+
 class SWMMResults:
     """Reader for a SWMM binary ``.out`` file via ``libswmm-output`` (ctypes).
 
@@ -469,9 +493,9 @@ class SWMMResults:
     """
 
     # -- internals -------------------------------------------------------
-    def _bind(self) -> None:
+    @staticmethod
+    def _bind(lib: ct.CDLL) -> None:
         """Declare ``argtypes`` for the ``libswmm-output`` functions used here."""
-        lib = self._lib
         p_int, p_float, p_char, p_double = (
             ct.POINTER(ct.c_int),
             ct.POINTER(ct.c_float),
@@ -551,8 +575,9 @@ class SWMMResults:
             if output_lib
             else find_output_lib()
         )
-        self._lib = ct.CDLL(str(lib_path))
-        self._bind()
+        lib = ct.CDLL(str(lib_path))
+        self._bind(lib)
+        self._lib = _Serialized(lib)
         self._handle = ct.c_void_p()
         self._check(self._lib.SMO_init(ct.byref(self._handle)), "SMO_init")
         rc = self._lib.SMO_open(self._handle, str(self._path).encode())

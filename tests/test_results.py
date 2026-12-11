@@ -122,3 +122,25 @@ def test_system_results_take_no_pollutant(res: SWMMResults):
         res.to_pandas("TSS", "system")
     with pytest.raises(TypeError, match="pollutant"):
         res.to_xarray("system", attrs=["TSS"])
+
+
+def test_threads_reading_one_file_get_their_own_series(res: SWMMResults):
+    import threading
+
+    reference = {name: res.node_series(name, NodeAttr.HEAD) for name in res.node_names}
+    wrong: list[str] = []
+
+    def read():
+        for _ in range(3):
+            wrong.extend(
+                name
+                for name, series in reference.items()
+                if not (res.node_series(name, NodeAttr.HEAD) == series).all()
+            )
+
+    threads = [threading.Thread(target=read) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert wrong == []
