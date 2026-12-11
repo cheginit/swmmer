@@ -399,3 +399,14 @@ def test_a_transect_in_the_last_modeled_section_runs(tmp_path):
         transects={"T1": dict(_CHANNEL)},
     )
     run_model(gen, tmp_path)
+
+
+def test_default_offsets_leave_the_outfall_depth_to_the_flow(tmp_path):
+    # A positive offset is a drop to SWMM, which then sets a FREE outfall's depth to 0.
+    gen = build_model(
+        raingages={"RG1": {"format": "INTENSITY", "interval": "0:10", "source": "TIMESERIES"}},
+        timeseries={"RG1": [("0:00", 0.0), ("0:10", 50.0), ("1:00", 50.0), ("1:10", 0.0)]},
+    )
+    _, out = run_swmm(gen.generate(tmp_path / "model.inp"))
+    with SWMMResults(out) as res:
+        assert res.node_series("O1", NodeAttr.DEPTH).max() > 0

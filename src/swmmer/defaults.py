@@ -666,8 +666,9 @@ class ConduitDefaults:
 
     length: float = 0.0
     roughness: float = 0.01
-    in_offset: float = 0.0001  # m
-    out_offset: float = 0.0001  # m
+    # SWMM's default: any positive offset is a drop, which SWMM routes as free fall.
+    in_offset: float = 0.0  # m
+    out_offset: float = 0.0  # m
     init_flow: float = 0.0
     max_flow: float = 0.0  # SWMM reads 0 as no limit
 
