@@ -215,3 +215,22 @@ def test_one_storage_seepage_value_is_ksat(tmp_path):
     )
     assert gen.storage["P"]["Ksat"] == 12.7
     assert "Psi" not in gen.storage["P"]
+
+
+def test_a_subcatchment_without_infiltration_raises(tmp_path):
+    text = "[SUBCATCHMENTS]\nS R J 1 50 10 1\n[SUBAREAS]\nS 0.01 0.1 1 2 25 OUTLET\n"
+    with pytest.raises(ValueError, match="INFILTRATION"):
+        SWMMInputGenerator.from_inp(_model(tmp_path, text))
+
+
+@pytest.mark.parametrize(
+    "nodes",
+    [
+        "[OUTFALLS]\nO 0 FREE NO\n[JUNCTIONS]\nJ 1 2\n",
+        "[JUNCTIONS]\nJ1 1 2\n[OUTFALLS]\nO 0 FREE NO\n[JUNCTIONS]\nJ2 1 2\n",
+    ],
+)
+def test_a_hot_start_with_another_node_order_raises(tmp_path, nodes):
+    text = "[FILES]\nUSE HOTSTART hot.hsf\n" + nodes
+    with pytest.raises(ValueError, match="hot start"):
+        SWMMInputGenerator.from_inp(_model(tmp_path, text))
