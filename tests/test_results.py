@@ -13,6 +13,8 @@ from swmmer import (
     NodeAttr,
     SubcatchAttr,
     SWMMResults,
+    SystemAttr,
+    run_swmm,
 )
 
 _OUT = Path(__file__).parent / "data" / "swmmer" / "test_example1.out"
@@ -153,3 +155,15 @@ def test_changing_a_returned_list_leaves_the_results_alone(res: SWMMResults):
     assert len(res.times) == res.n_periods
     with pytest.raises(ValueError, match="read-only"):
         res.times_hours[0] = 1.0
+
+
+def test_system_results_include_potential_evaporation(res: SWMMResults, tmp_path):
+    # The fixture comes from SWMM 5.1, which saves 14 system results; 5.2 saves 15.
+    with pytest.raises(ValueError, match="out of range"):
+        res.system_series(SystemAttr.POTENTIAL_EVAP_RATE)
+    inp = tmp_path / "ex1.inp"
+    inp.write_text((Path(__file__).parent / "data" / "swmmer" / "test_example1.inp").read_text())
+    _, out = run_swmm(inp)
+    with SWMMResults(out) as fresh:
+        assert len(fresh.system_result(0)) == len(SystemAttr)
+        assert fresh.system_series(SystemAttr.POTENTIAL_EVAP_RATE).shape == (fresh.n_periods,)

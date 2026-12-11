@@ -194,7 +194,8 @@ def test_result_matches_series_at_period():
 
 def test_system_result_shape():
     with SWMMResults(_OUT) as res:
-        assert res.system_result(0).shape[0] >= len(SystemAttr)
+        # The fixture comes from SWMM 5.1, which saves no potential evaporation.
+        assert res.system_result(0).shape[0] == len(SystemAttr) - 1
 
 
 def test_attribute_period_out_of_range_raises():
