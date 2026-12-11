@@ -44,14 +44,26 @@ def test_every_summary_table_is_read(report_path):
     assert len(report.tables["Link Summary"].names) == 13
 
 
+def _printed_row(text: str, title: str, name: str) -> list[str]:
+    """The cells after ``name`` on its row of the table titled ``title``, as printed."""
+    table = text[text.index(title) :]
+    return re.search(rf"(?m)^\s+{name}\s+(.*)$", table).group(1).split()
+
+
 def test_table_columns_read_as_numbers(report_path):
+    # The engine's last digits differ between platforms, so the report is the reference.
+    text = report_path.read_text()
     tables = read_report(report_path).tables
     depth = tables["Node Depth Summary"]
-    max_depth = dict(zip(depth.names, depth.column(2), strict=True))
-    assert max_depth["10"] == pytest.approx(3.0)
+    row = depth.names.index("10")
+    printed = _printed_row(text, "Node Depth Summary", "10")
+    assert depth.rows[row] == printed
+    assert depth.column(2)[row] == pytest.approx(float(printed[2]))
     # The hr:min cell of the time of the maximum, in hours.
-    assert depth.column(5)[depth.names.index("10")] == pytest.approx(2 + 17 / 60)
-    assert tables["Outfall Loading Summary"].totals["System"][2] == "19.60"
+    hours, minutes = printed[5].split(":")
+    assert depth.column(5)[row] == pytest.approx(int(hours) + int(minutes) / 60)
+    system = _printed_row(text, "Outfall Loading Summary", "System")
+    assert tables["Outfall Loading Summary"].totals["System"] == system
     with pytest.raises(ValueError, match="could not convert"):
         depth.column(0)  # the node type
 
