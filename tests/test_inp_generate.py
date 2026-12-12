@@ -25,7 +25,7 @@ def _full_generator() -> SWMMInputGenerator:
         junctions={"J1": {}},
         outfalls={"O1": {}},
         storage={"ST1": {"max_depth": 3.0, "constant": 500.0}},
-        conduits={"C1": {}},
+        conduits={"C1": {"length": 100.0}},
         pumps={"P1": {}},
         orifices={"OR1": {}},
         weirs={"W1": {}},
@@ -37,7 +37,7 @@ def _full_generator() -> SWMMInputGenerator:
         pollutants={"TSS": {}},
         landuses={"L1": {}},
         aquifers={"A1": {}},
-        groundwater={"S1": {}},
+        groundwater={"S1": {"esurf": 20.0}},
         coverages={"S1": {"L1": 100.0}},
         loadings={"S1": {"TSS": 0.0}},
         buildup={"L1": {"TSS": {}}},
@@ -114,7 +114,7 @@ def test_generate_only_populates_nonempty_sections(tmp_path: Path):
 
 def test_xsections_follow_link_insertion_order(tmp_path: Path):
     """XSECTIONS rows list conduits, weirs, then orifices in insertion order under any hash seed."""
-    conduits = {f"C{i}": {} for i in range(50, 0, -1)}
+    conduits = {f"C{i}": {"length": 100.0} for i in range(50, 0, -1)}
     weirs = {"W2": {}, "W1": {}}
     orifices = {"OR2": {}, "OR1": {}}
     gen = SWMMInputGenerator(
@@ -216,7 +216,7 @@ def test_link_and_aquifer_defaults_follow_flow_units(tmp_path: Path, flow_units,
         options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000", flow_units=flow_units),
         junctions={"J1": {}},
         outfalls={"O1": {}},
-        conduits={"C1": {"inlet_node": "J1", "outlet_node": "O1"}},
+        conduits={"C1": {"inlet_node": "J1", "outlet_node": "O1", "length": 100.0}},
         xsections={"C1": {"geom1": 0.5}},
         aquifers={"AQ": {}},
     )
@@ -667,3 +667,12 @@ def test_an_outlet_needs_its_coefficient():
         OutletDefaults().to_inp_row("X", **ends)
     # SWMM reads a TRAPEZOIDAL weir without EndCoeff as 0.
     assert WeirDefaults().to_inp_row("W", weir_type="TRAPEZOIDAL", **ends).split()[8] == "0"
+
+
+def test_a_conduit_needs_its_length_and_groundwater_its_surface():
+    from swmmer.defaults import ConduitDefaults, GroundwaterDefaults
+
+    with pytest.raises(ValueError, match="conduit 'C' needs Length"):
+        ConduitDefaults().to_inp_row("C", inlet_node="J", outlet_node="O")
+    with pytest.raises(ValueError, match="groundwater 'S' needs Esurf"):
+        GroundwaterDefaults().to_inp_row("S", aquifer="A", node="J")
