@@ -616,3 +616,11 @@ def test_a_us_storage_default_keeps_its_area_with_another_exponent(tmp_path: Pat
     depth_ft = 1 / 0.3048
     area_ft2 = float(rows["CFS"][5]) * depth_ft
     assert area_ft2 * 0.3048**2 == pytest.approx(float(rows["CMS"][5]) * 1.0, rel=1e-6)
+
+
+def test_weirs_and_orifices_have_no_flap_gate_by_default():
+    from swmmer.defaults import OrificeDefaults, WeirDefaults
+
+    ends = {"inlet_node": "J", "outlet_node": "O"}
+    assert OrificeDefaults().to_inp_row("R", **ends).split()[6] == "NO"
+    assert WeirDefaults().to_inp_row("W", **ends).split()[6] == "NO"
