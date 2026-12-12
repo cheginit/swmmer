@@ -78,8 +78,9 @@ The engine source is the `extern/Stormwater-Management-Model` submodule. It trac
 [cheginit fork](https://github.com/cheginit/Stormwater-Management-Model) of pyswmm's
 engine, where engine fixes merge before each goes upstream as its own pull request. A
 checkout whose submodule still fetches from pyswmm needs `git submodule sync` to reach
-the fork. pixi caches the editable build by `pyproject.toml`, so after moving the
-submodule rebuild the engine:
+the fork. A fork change that can alter results gets an entry in `docs/engine.md` with a
+link to its pull request. pixi caches the editable build by `pyproject.toml`, so after
+moving the submodule rebuild the engine:
 
 ```console
 git submodule sync
