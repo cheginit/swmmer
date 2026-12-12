@@ -676,3 +676,37 @@ def test_a_conduit_needs_its_length_and_groundwater_its_surface():
         ConduitDefaults().to_inp_row("C", inlet_node="J", outlet_node="O")
     with pytest.raises(ValueError, match="groundwater 'S' needs Esurf"):
         GroundwaterDefaults().to_inp_row("S", aquifer="A", node="J")
+
+
+def test_from_rain_data_runs_a_day_past_the_last_rain_interval():
+    from datetime import datetime
+
+    rain = [datetime(2000, 1, 1, 0, 0), datetime(2000, 1, 1, 0, 6)]
+    options = SWMMOptions.from_rain_data(rain)
+    assert (options.end_date, options.end_time) == ("01/02/2000", "00:12:00")
+
+
+def test_from_rain_data_takes_the_recording_step_from_the_shortest_gap():
+    from datetime import datetime
+
+    rain = [datetime(2000, 1, 1, 0, 0), datetime(2000, 1, 1, 0, 15), datetime(2000, 1, 2)]
+    options = SWMMOptions.from_rain_data(rain, sim_tail_hours=0)
+    assert (options.end_date, options.end_time) == ("01/02/2000", "00:15:00")
+    one = [datetime(2000, 1, 1)]
+    covered = SWMMOptions.from_rain_data(one, end_date="01/02/2000", validate_overlap=True)
+    assert covered.start_time == "00:00:00"
+    with pytest.raises(ValueError, match="no length"):
+        SWMMOptions.from_rain_data(one, sim_tail_hours=0)
+    # SWMM takes H:MM and decimal hours.
+    assert SWMMOptions.from_rain_data(rain[:2], start_time="00:00", validate_overlap=True)
+    assert SWMMOptions.from_rain_data(rain[:2], start_time="0.1", validate_overlap=True)
+
+
+def test_from_rain_data_checks_a_window_given_by_times_alone():
+    from datetime import datetime
+
+    rain = [datetime(2000, 1, 1, 0, 0), datetime(2000, 1, 1, 0, 6)]
+    with pytest.raises(ValueError, match="no rain"):
+        SWMMOptions.from_rain_data(
+            rain, start_time="01:00:00", end_time="02:00:00", validate_overlap=True
+        )
