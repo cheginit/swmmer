@@ -226,6 +226,17 @@ def test_profile_draws_a_pump_at_its_node_inverts(tmp_path):
     plt.close("all")
 
 
+@pytest.mark.parametrize(("units", "height"), [("CMS", 11 * 0.0254), ("CFS", 11 / 12)])
+def test_a_standard_arch_size_is_drawn_at_its_height(tmp_path, units, height):
+    path = tmp_path / "arch.inp"
+    path.write_text(
+        f"[OPTIONS]\nFLOW_UNITS {units}\n[XSECTIONS]\nA ARCH 1 0 0 0\nB ARCH 1.5 2 0 0\n"
+    )
+    xsections = plot.read_inp(path).xsections
+    assert xsections["A"]["height"] == pytest.approx(height)
+    assert xsections["B"]["height"] == 1.5
+
+
 def test_node_colors_share_one_scale(data: plot.InpData):
     values = {name: float(i) for i, name in enumerate(data.nodes)}
     _, ax = plot.plot_network(data, node_values=values)
