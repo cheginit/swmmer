@@ -62,7 +62,11 @@ def _reject_unknown(section: str, name: str, props: dict[str, Any], known: set[s
 
 def _by_constituent(section: str, node: str, entries: Any) -> dict[str, dict[str, Any]]:
     """Return a node's rows by constituent; raise for the one-row-per-node shape."""
-    if not isinstance(entries, dict) or not all(isinstance(v, dict) for v in entries.values()):
+    if (
+        not entries
+        or not isinstance(entries, dict)
+        or not all(isinstance(v, dict) for v in entries.values())
+    ):
         msg = f"{section} {node!r}: {section} is keyed by node, then constituent, one dict each"
         raise TypeError(msg)
     for constituent, props in entries.items():
@@ -129,9 +133,9 @@ class SWMMInputGenerator:
     transects: dict[str, dict[str, Any]] = field(default_factory=dict)
     losses: dict[str, dict[str, Any]] = field(default_factory=dict)
 
-    # Inflows; inflows are keyed by node, then constituent (FLOW or a pollutant).
+    # Inflows, keyed by node, then constituent (FLOW or a pollutant).
     inflows: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
-    dwf: dict[str, dict[str, Any]] = field(default_factory=dict)
+    dwf: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
 
     # Curves and time series
     curves: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -474,12 +478,12 @@ class SWMMInputGenerator:
             return
         f.write("\n[DWF]\n")
         f.write(";;Node           Constituent      Baseline   Patterns\n")
-        for node, props in self.dwf.items():
-            _reject_unknown("dwf", node, props, {"Constituent", "Baseline", "Patterns"})
-            constituent = props.get("Constituent", "FLOW")
-            baseline = props.get("Baseline", 0)
-            patterns = props.get("Patterns", "")
-            f.write(f"{node:<16} {constituent:<16} {baseline:<10} {patterns}".rstrip() + "\n")
+        for node, constituents in self.dwf.items():
+            for constituent, props in _by_constituent("dwf", node, constituents).items():
+                _reject_unknown("dwf", f"{node} {constituent}", props, {"Baseline", "Patterns"})
+                baseline = props.get("Baseline", 0)
+                patterns = props.get("Patterns", "")
+                f.write(f"{node:<16} {constituent:<16} {baseline:<10} {patterns}".rstrip() + "\n")
 
     def _write_curves(self, f: TextIO) -> None:
         """Write CURVES section."""
@@ -742,7 +746,7 @@ class SWMMInputGenerator:
             names = getattr(self, section.name)
             if section.name == "map_settings" or not isinstance(names, dict):
                 continue
-            if section.name in {"coverages", "loadings", "buildup", "washoff", "inflows"}:
+            if section.name in {"coverages", "loadings", "buildup", "washoff", "inflows", "dwf"}:
                 # Their inner keys refer to land uses or pollutants, so padding is harmless.
                 inner = (str(key).strip(" \t\n\r") for keys in names.values() for key in keys)
                 names = [*names, *inner]
