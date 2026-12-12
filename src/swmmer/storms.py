@@ -263,13 +263,13 @@ def build_nrcs_hyetograph(
     if int(dt_min) != dt_min:
         msg = f"dt_min must be a whole number of minutes, got {dt_min!r}"
         raise ValueError(msg)
-    if dt_min <= 0 or not float(dur_min / dt_min).is_integer():
+    n = round(dur_min / dt_min) if dt_min > 0 else 0
+    if dt_min <= 0 or abs(n * dt_min - dur_min) > 1e-6:
         msg = (
             f"timestep_min ({dt_min}) must be a positive divisor of the storm duration "
             f"({dur_min:g} min); e.g. 5, 6, 10, 15 for a 24-hr storm"
         )
         raise ValueError(msg)
-    n = round(dur_min / dt_min)
 
     curve_h = np.array([h for h, _ in _SCS_24H[storm_type]])
     curve_f = np.array([f for _, f in _SCS_24H[storm_type]])

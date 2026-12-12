@@ -84,6 +84,11 @@ def test_a_rain_file_refuses_times_with_seconds(tmp_path):
         write_rain_dat(hyeto, tmp_path / "rain.dat")
 
 
+def test_a_duration_in_minutes_divides_into_its_steps():
+    hyeto = build_nrcs_hyetograph(100.0, duration="125-min", dt_min=5)
+    assert len(hyeto.intensity) == 26  # 25 steps and the closing zero
+
+
 def test_a_six_hour_storm_is_the_wettest_six_hours_of_the_day():
     # The wettest 6 h of the Type II curve hold 70.7% of the day's depth and peak at
     # 0.122 of it in 6 minutes: 100 mm / 0.707 * 0.122 / 0.1 h = 173 mm/h.
