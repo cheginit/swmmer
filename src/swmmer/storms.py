@@ -209,7 +209,7 @@ def duration_hours(duration: str) -> float:
 def build_nrcs_hyetograph(
     total_depth_mm: float,
     *,
-    storm_type: StormType = "III",
+    storm_type: StormType = "II",
     duration: str = "24-hr",
     dt_min: int = 6,
     start: str | datetime | None = None,
@@ -225,7 +225,7 @@ def build_nrcs_hyetograph(
     ----------
     total_depth_mm : float
         Total storm depth (mm), e.g. the Atlas-14 point estimate.
-    storm_type : {"II", "III"}, default "III"
+    storm_type : {"II", "III"}, default "II"
         SCS distribution: ``"II"`` (national) or ``"III"`` (coastal / Florida).
     duration : str, default "24-hr"
         Storm-duration label; sets the span the curve is stretched over.

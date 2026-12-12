@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import numpy as np
 import pytest
 
 from swmmer import build_nrcs_hyetograph, duration_hours, write_rain_dat
@@ -69,3 +70,9 @@ def test_rain_dat_keeps_small_intensities(tmp_path):
     written = [float(line.split()[-1]) for line in dat.read_text().splitlines()]
     dt_h = 6 / 60
     assert sum(written) * dt_h == pytest.approx(0.004, rel=1e-3)
+
+
+def test_the_default_storm_is_type_ii():
+    default = build_nrcs_hyetograph(100.0)
+    type_ii = build_nrcs_hyetograph(100.0, storm_type="II")
+    assert np.array_equal(default.intensity, type_ii.intensity)
