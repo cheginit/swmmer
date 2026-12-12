@@ -19,6 +19,7 @@ _ENGINE_MODELS = (
 _REFUSED = {
     "link_constantinflow.inp": "has 11 values",
     "node_constantinflow_constanteffluent.inp": "lists 'Tank' twice",
+    "storage_exfil_si.inp": "the generator writes FUNCTIONAL or TABULAR",
 }
 _NOT_STANDALONE = {"Simulation3.inp"}
 
