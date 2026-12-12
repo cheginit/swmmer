@@ -390,7 +390,7 @@ def test_transect_needs_matching_stations_and_elevations(tmp_path, props):
 
 
 def test_a_transect_in_the_last_modeled_section_runs(tmp_path):
-    # SWMM checks a transect only when the next section starts.
+    # Upstream SWMM checks a transect only when the next section starts.
     gen = SWMMInputGenerator(
         options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000", end_time="06:00:00"),
         junctions={"J1": {"invert_elev": 10, "max_depth": 3}},
