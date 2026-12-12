@@ -2,6 +2,7 @@ nav:
 - index.md
 - examples
 - api.md
+- engine.md
 - changelog.md
 - contributing.md
 - license.md
