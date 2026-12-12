@@ -24,8 +24,8 @@ and tests.
 1. **pyswmm `develop`**, which the fork builds on. Beyond the 5.2.4 release it adds one
     change that alters results ([storage depth solve](#storage-depth-solve)) and
     toolkit and build changes that do not.
-1. **The fork's `develop`**, which adds the 26 fixes below. swmmer 0.3.0 ships commit
-    [`d0dabb9`](https://github.com/cheginit/Stormwater-Management-Model/commit/d0dabb9).
+1. **The fork's `develop`**, which adds the 27 fixes below. swmmer 0.3.0 ships commit
+    [`eae565e`](https://github.com/cheginit/Stormwater-Management-Model/commit/eae565e).
 
 None of the fork's fixes is in a pyswmm or EPA release yet. Where an upstream issue
 reports the defect, the entry links it.
@@ -66,11 +66,14 @@ change through fixes 5 and 19. Report text changes in 21 of the models, through 
 | 24  | Paraboloid storage seepage                  | PARABOLOID storage with seepage                                                               | #1  |
 | 25  | Exfiltration bank area above the peak       | storage seepage and a curve whose area falls                                                  | #2  |
 | 26  | Conduit losses with several barrels         | dynamic wave, several barrels, and conduit seepage or evaporation                             | #2  |
+| 27  | MASS inflows converted twice                | a MASS inflow in `[INFLOWS]`                                                                  | #3  |
 
 PR #1 is
-[cheginit/Stormwater-Management-Model#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1)
-and PR #2 is
-[cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2).
+[cheginit/Stormwater-Management-Model#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1),
+PR #2 is
+[cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2),
+and PR #3 is
+[cheginit/Stormwater-Management-Model#3](https://github.com/cheginit/Stormwater-Management-Model/pull/3).
 
 ## Flow routing
 
@@ -293,6 +296,16 @@ barrels, so a barrel could lose more water than it held and its volume oscillate
 fork caps it with $V/(N\Delta t)$ for $N$ barrels. Test: two barrels with twice the
 inflow of one must hold twice its volume. pyswmm 1065.4 ft³ against 2 × 5.45, fork 70.24
 = 2 × 35.12.
+
+## External inflows
+
+**27. MASS inflows converted twice** (`inflow.c`). A MASS external inflow gives a load
+$W$ in the pollutant's mass units per second [UM], and the engine carries loads as
+concentration times flow, (mass/L)(ft³/s), so the load is divided once by 28.317 L/ft³.
+pyswmm divided it in the `[INFLOWS]` reader and again in `inflow_validate`, which
+`inflow_setExtInflow` calls, so every MASS inflow read from an input file was 28.317
+times too small. Test: 28.317 mg/s into a steady 1 cfs dry weather flow must mix to
+$C = W/(Q \cdot 28.317\ \text{L/ft}^3) = 1$ mg/L. pyswmm 0.0353 mg/L, fork 1.000 mg/L.
 
 ## Storage depth solve
 
