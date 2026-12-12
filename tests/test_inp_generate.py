@@ -605,6 +605,17 @@ def test_an_outfall_with_a_tide_gate_and_a_route_raises():
     assert OutfallDefaults().to_inp_row("O", TideGate="NO", RouteTo="S1").split()[-1] == "S1"
 
 
+def test_storage_takes_a_surcharge_depth_and_refuses_a_ponded_area():
+    from swmmer.defaults import StorageDefaults
+
+    geometry = {"max_depth": 3, "constant": 500}
+    row = StorageDefaults().to_inp_row("ST", surcharge_depth=1.5, **geometry)
+    assert row.split()[8] == "1.5"
+    # A junction's ponded_area is an area; a storage unit has none.
+    with pytest.raises(TypeError, match="ponded_area"):
+        StorageDefaults().to_inp_row("ST", ponded_area=1.5, **geometry)
+
+
 def test_storage_needs_its_depth_and_area():
     from swmmer.defaults import StorageDefaults
 
