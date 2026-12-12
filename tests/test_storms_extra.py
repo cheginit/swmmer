@@ -82,3 +82,11 @@ def test_a_rain_file_refuses_times_with_seconds(tmp_path):
     hyeto = build_nrcs_hyetograph(10.0, start=datetime(2000, 1, 1, 0, 0, 30))
     with pytest.raises(ValueError, match="whole minutes"):
         write_rain_dat(hyeto, tmp_path / "rain.dat")
+
+
+def test_a_six_hour_storm_is_the_wettest_six_hours_of_the_day():
+    # The wettest 6 h of the Type II curve hold 70.7% of the day's depth and peak at
+    # 0.122 of it in 6 minutes: 100 mm / 0.707 * 0.122 / 0.1 h = 173 mm/h.
+    hyeto = build_nrcs_hyetograph(100.0, storm_type="II", duration="6-hr", dt_min=6)
+    assert hyeto.intensity.max() == pytest.approx(173.1, abs=0.1)
+    assert hyeto.intensity.sum() * 0.1 == pytest.approx(100.0)
