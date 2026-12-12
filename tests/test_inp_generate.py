@@ -273,7 +273,7 @@ def test_every_dimensional_default_is_si_and_converted_for_us_models():
             ):
                 unclassified.append(f"{name}.{f.name}")
     assert unclassified == []
-    assert d.RaingageDefaults().rain_units == "MM"
+    assert d.RaingageDefaults().to_inp_row("RG", filename="r.dat", station_id="S").endswith("MM")
 
 
 def test_projected_coordinates_keep_full_precision(tmp_path: Path):
@@ -710,3 +710,13 @@ def test_from_rain_data_checks_a_window_given_by_times_alone():
         SWMMOptions.from_rain_data(
             rain, start_time="01:00:00", end_time="02:00:00", validate_overlap=True
         )
+
+
+def test_a_timeseries_rain_gage_refuses_rain_units():
+    from swmmer.defaults import RaingageDefaults
+
+    with pytest.raises(ValueError, match="model's units"):
+        RaingageDefaults().to_inp_row("RG", source="TIMESERIES", timeseries="TS", rain_units="MM")
+    with pytest.raises(ValueError, match="model's units"):
+        RaingageDefaults(rain_units="IN").to_inp_row("RG", source="TIMESERIES", timeseries="TS")
+    assert RaingageDefaults().to_inp_row("RG", source="TIMESERIES", timeseries="TS").endswith("TS")

@@ -1425,6 +1425,7 @@ class RaingageDefaults:
 
     For FILE source, provide: filename, station_id, rain_units
     For TIMESERIES source, provide: timeseries (name of the time series)
+    ``rain_units`` (IN or MM, default MM) applies to a FILE source only.
 
     Example FILE usage:
         raingages={"RG1": {"filename": "rainfall.dat", "station_id": "12345", "rain_units": "MM"}}
@@ -1440,7 +1441,7 @@ class RaingageDefaults:
     # FILE source fields
     filename: str = ""
     station_id: str = ""
-    rain_units: RainUnits = "MM"
+    rain_units: RainUnits | None = None
     # TIMESERIES source field
     timeseries: str = ""
 
@@ -1481,10 +1482,17 @@ class RaingageDefaults:
         if str(data["Source"]).upper() == "FILE":
             filename = overrides.get("filename", overrides.get("Filename", self.filename))
             station_id = overrides.get("station_id", overrides.get("StationID", self.station_id))
-            rain_units = overrides.get("rain_units", overrides.get("RainUnits", self.rain_units))
+            rain_units = (
+                overrides.get("rain_units", overrides.get("RainUnits", self.rain_units)) or "MM"
+            )
             quoted_filename = f'"{filename}"' if not filename.startswith('"') else filename
             return f"{base} {quoted_filename}  {station_id} {rain_units}".rstrip()
-        # TIMESERIES source
+        if self.rain_units is not None or {"rain_units", "RainUnits"} & set(overrides):
+            msg = (
+                f"rain gage {name!r} reads a time series, which SWMM takes in the model's "
+                "units (in for US flow units, mm otherwise); drop rain_units"
+            )
+            raise ValueError(msg)
         ts_name = overrides.get(
             "timeseries",
             overrides.get("Timeseries", overrides.get("SourceName", self.timeseries or name)),
