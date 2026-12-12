@@ -431,10 +431,18 @@ class SWMMInputGenerator:
         if not self.losses:
             return
         defaults = LossDefaults()
+        # SWMM matches names in any case and keeps the flap gate of the last row it reads;
+        # LOSSES comes after the regulators, so a row without a gate keeps the regulator's.
+        gates = {
+            name.upper(): props.get("FlapGate", props.get("flap_gate", "NO"))
+            for section in (self.orifices, self.weirs, self.outlets)
+            for name, props in section.items()
+        }
         _write_section_header(f, "LOSSES", defaults.columns())
-        f.writelines(
-            defaults.to_inp_row(link, **props) + "\n" for link, props in self.losses.items()
-        )
+        for link, props in self.losses.items():
+            if link.upper() in gates and not {"FlapGate", "flap_gate"} & set(props):
+                props = {**props, "flap_gate": gates[link.upper()]}  # noqa: PLW2901
+            f.write(defaults.to_inp_row(link, **props) + "\n")
 
     def _write_inflows(self, f: TextIO) -> None:
         """Write INFLOWS section."""

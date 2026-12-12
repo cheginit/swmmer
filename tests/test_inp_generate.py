@@ -720,3 +720,14 @@ def test_a_timeseries_rain_gage_refuses_rain_units():
     with pytest.raises(ValueError, match="model's units"):
         RaingageDefaults(rain_units="IN").to_inp_row("RG", source="TIMESERIES", timeseries="TS")
     assert RaingageDefaults().to_inp_row("RG", source="TIMESERIES", timeseries="TS").endswith("TS")
+
+
+def test_a_losses_row_keeps_its_regulators_flap_gate(tmp_path: Path):
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/02/2000"),
+        orifices={"R": {"inlet_node": "J", "outlet_node": "O", "flap_gate": "YES"}},
+        xsections={"R": {"geom1": 0.3}},
+        losses={"r": {"inlet": 0.1}},
+    )
+    rows = _inp_rows(gen.generate(tmp_path / "losses.inp").read_text(), "LOSSES")
+    assert rows[0][4] == "YES"
