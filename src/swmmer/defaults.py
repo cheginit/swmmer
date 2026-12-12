@@ -91,6 +91,13 @@ class _MissingValueError(ValueError):
     """A row column resolved to None, NaN, or infinity."""
 
 
+def _require(owner: str, name: str, data: dict[str, Any], *columns: str) -> None:
+    """Raise ValueError naming the ``columns`` of ``data`` that hold None."""
+    if missing := [column for column in columns if data[column] is None]:
+        msg = f"{owner} {name!r} needs {', '.join(missing)}"
+        raise ValueError(msg)
+
+
 def _format_value(value: Any) -> str:
     """Format a value for INP file output; None and non-finite numbers raise.
 
@@ -1108,12 +1115,17 @@ class LossDefaults:
 
 @dataclass
 class SubcatchmentDefaults:
-    """Default values for subcatchments."""
+    """Default values for subcatchments.
 
-    area: float = 0.0
-    perc_imperv: float = 0.0
-    width: float = 0.0
-    perc_slope: float = 0.0
+    Area, imperviousness, width, and slope have no default: SWMM routes no runoff from a
+    subcatchment whose width or slope is 0.  Area is in hectares (acres for US flow
+    units), width in m (ft), and ``perc_imperv`` and ``perc_slope`` in percent.
+    """
+
+    area: float | None = None
+    perc_imperv: float | None = None
+    width: float | None = None
+    perc_slope: float | None = None
     curb_length: float = 0.0
     snow_pack: str = ""
 
@@ -1152,6 +1164,7 @@ class SubcatchmentDefaults:
             ),
             "SnowPack": overrides.get("SnowPack", overrides.get("snow_pack", self.snow_pack)),
         }
+        _require("subcatchment", name, data, "Area", "PercImperv", "Width", "PercSlope")
         w = self._widths
         return (
             f"{name:<{w[0]}} {raingage:<{w[1]}} {outlet:<{w[2]}} "
