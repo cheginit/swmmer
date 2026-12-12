@@ -38,35 +38,35 @@ same binary output as pyswmm's engine for 31; `extran_6`, `Example_4`, and `rain
 change through fixes 5 and 19. Report text changes in 21 of the models, through fixes 1,
 5, 8, and 17.
 
-| #   | Fix                                         | Your model is affected if it has                                                              | PR  |
-| --- | ------------------------------------------- | --------------------------------------------------------------------------------------------- | --- |
-| 1   | Adverse conduits reversed twice             | dynamic wave and a conduit drawn uphill                                                       | #2  |
-| 2   | Weir divider flow units                     | a WEIR divider in flow units other than CFS or CMS, or with equal minimum and full weir flows | #2  |
-| 3   | Tidal outfall time                          | a TIDAL outfall                                                                               | #2  |
-| 4   | Run duration loses a second                 | a duration that rounding puts just below a second                                             | #2  |
-| 5   | Overflow at flood onset                     | dynamic wave and nodes that flood                                                             | #2  |
-| 6   | Outlets in the surcharged head update       | EXTRAN surcharge and an outlet at a surcharged node                                           | #2  |
-| 7   | Variable step of full SLOT conduits         | SLOT surcharge, variable step, and full conduits                                              | #2  |
-| 8   | Stability tables in the report              | dynamic wave (report and node statistics only)                                                | #2  |
-| 9   | RECT_ROUND hydraulic radius                 | RECT_ROUND conduits flowing in their rounded bottom                                           | #2  |
-| 10  | Force main full section factor              | FORCE_MAIN conduits                                                                           | #2  |
-| 11  | Mitered culvert slope term                  | culvert codes 5, 37, or 46                                                                    | #2  |
-| 12  | Last transect at the end of the file        | `[TRANSECTS]` as the last section of the input                                                | #1  |
-| 13  | Transects finished twice                    | an empty `[TRANSECTS]` after the last transect                                                | #1  |
-| 14  | Split `[TRANSECTS]` sections                | transects split over more than one section                                                    | #1  |
-| 15  | Roughness after a meander factor            | an `NC` line with a zero channel value after a meandering transect                            | #1  |
-| 16  | Curve Number inter-event time               | CURVE_NUMBER infiltration and ponded water                                                    | #2  |
-| 17  | Dried-out pollutant mass                    | pollutants and nodes or links that dry out                                                    | #2  |
-| 18  | Pollutant in evaporating ponded water       | pollutants in rain or runon and surface evaporation                                           | #2  |
-| 19  | Chained subcatchment runoff                 | runoff routed to another subcatchment or LID drains                                           | #2  |
-| 20  | Storage curve starting above zero depth     | a TABULAR storage curve whose first depth is above 0                                          | #2  |
-| 21  | One-entry storage curve                     | a TABULAR storage curve with one entry                                                        | #2  |
-| 22  | Shrinking storage curve past its last entry | a storage curve whose area falls at its end                                                   | #1  |
-| 23  | SI bottom area of analytical storage        | SI units, storage seepage, and an analytical shape                                            | #1  |
-| 24  | Paraboloid storage seepage                  | PARABOLOID storage with seepage                                                               | #1  |
-| 25  | Exfiltration bank area above the peak       | storage seepage and a curve whose area falls                                                  | #2  |
-| 26  | Conduit losses with several barrels         | dynamic wave, several barrels, and conduit seepage or evaporation                             | #2  |
-| 27  | MASS inflows converted twice                | a MASS inflow in `[INFLOWS]`                                                                  | #3  |
+| #   | Fix                                      | Your model is affected if it has                                                              | PR  |
+| --- | ---------------------------------------- | --------------------------------------------------------------------------------------------- | --- |
+| 1   | Adverse conduits reversed twice          | dynamic wave and a conduit drawn uphill                                                       | #2  |
+| 2   | Weir divider flow units                  | a WEIR divider in flow units other than CFS or CMS, or with equal minimum and full weir flows | #2  |
+| 3   | Tidal outfall time                       | a TIDAL outfall                                                                               | #2  |
+| 4   | Run duration loses a second              | a duration that rounding puts just below a second                                             | #2  |
+| 5   | Overflow at flood onset                  | dynamic wave and nodes that flood                                                             | #2  |
+| 6   | Outlets in the surcharged head update    | EXTRAN surcharge and an outlet at a surcharged node                                           | #2  |
+| 7   | Variable step of full SLOT conduits      | SLOT surcharge, variable step, and full conduits                                              | #2  |
+| 8   | Stability tables in the report           | dynamic wave (report and node statistics only)                                                | #2  |
+| 9   | RECT_ROUND hydraulic radius              | RECT_ROUND conduits flowing in their rounded bottom                                           | #2  |
+| 10  | Force main full section factor           | FORCE_MAIN conduits                                                                           | #2  |
+| 11  | Mitered culvert slope term               | culvert codes 5, 37, or 46                                                                    | #2  |
+| 12  | Last transect at the end of the file     | `[TRANSECTS]` as the last section of the input                                                | #1  |
+| 13  | Transects finished twice                 | an empty `[TRANSECTS]` after the last transect                                                | #1  |
+| 14  | Split `[TRANSECTS]` sections             | transects split over more than one section                                                    | #1  |
+| 15  | Roughness after a meander factor         | an `NC` line with a zero channel value after a meandering transect                            | #1  |
+| 16  | Curve Number inter-event time            | CURVE_NUMBER infiltration and ponded water                                                    | #2  |
+| 17  | Dried-out pollutant mass                 | pollutants and nodes or links that dry out                                                    | #2  |
+| 18  | Pollutant in evaporating ponded water    | pollutants in rain or runon and surface evaporation                                           | #2  |
+| 19  | Chained subcatchment runoff              | runoff routed to another subcatchment or LID drains                                           | #2  |
+| 20  | Storage curve starting above zero depth  | a TABULAR storage curve whose first depth is above 0                                          | #2  |
+| 21  | One-entry storage curve                  | a TABULAR storage curve with one entry                                                        | #2  |
+| 22  | Area past a shrinking curve's last entry | a storage curve whose area falls at its end                                                   | #1  |
+| 23  | SI bottom area of analytical storage     | SI units, storage seepage, and an analytical shape                                            | #1  |
+| 24  | Paraboloid storage seepage               | PARABOLOID storage with seepage                                                               | #1  |
+| 25  | Exfiltration bank area above the peak    | storage seepage and a curve whose area falls                                                  | #2  |
+| 26  | Conduit losses with several barrels      | dynamic wave, several barrels, and conduit seepage or evaporation                             | #2  |
+| 27  | MASS inflows converted twice             | a MASS inflow in `[INFLOWS]`                                                                  | #3  |
 
 PR #1 is
 [cheginit/Stormwater-Management-Model#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1),
@@ -258,13 +258,17 @@ unit's maximum depth [V2A §3.3]. pyswmm returned zero volume above the entry. T
 ft² at depth 0. pyswmm $V = 0$, fork $V = 100\,d = 994.9$ ft³. Flow continuity error:
 pyswmm 73.6%, fork 0.000%.
 
-**22. Shrinking storage curve past its last entry** (`table.c`, `node.c`;
-[pyswmm#245](https://github.com/pyswmm/Stormwater-Management-Model/issues/245)). Past
-the last entry, the storage volume lets a falling area keep falling until it reaches
-zero, while the surface area lookup held the last entry's value. Depth and volume then
-disagreed, and routing lost mass. The fork extrapolates the area the way the volume
-does. Test: a tapered curve filled past its last entry. Flow continuity error: pyswmm
-2.057%, fork 0.001%.
+**22. Surface area past a shrinking storage curve's last entry** (`table.c`, `node.c`).
+[pyswmm#245](https://github.com/pyswmm/Stormwater-Management-Model/issues/245) reports
+that extrapolating a curve whose area falls at its end gives a negative volume. 5.2.4
+already stops the volume where the extrapolated area reaches zero: beyond that depth
+$V = V_n + a_n^2/(2|s|)$, with $y_n$, $a_n$, and $V_n$ the last entry's depth, area, and
+volume, and $s$ the last segment's slope. The surface area lookup did not follow that
+rule: it held $a_n$. Depth and volume then disagreed, and routing lost mass. The fork
+extrapolates the area as $\max(0,\ a_n + s(y - y_n))$, which matches the volume. Test: a
+tapered curve filled past its last entry. Flow continuity error: pyswmm 2.057%, fork
+0.001%. The issue's other proposals are not in the fork: letting a closed curve's
+maximum depth override the node's, and warning when a curve is shallower than the node.
 
 **23. SI bottom area of analytical storage** (`exfil.c`). Seepage from FUNCTIONAL,
 CYLINDRICAL, CONICAL, and PYRAMIDAL storage reads the bottom area from the shape's
