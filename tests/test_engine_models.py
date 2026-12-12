@@ -418,11 +418,27 @@ def test_a_pollutant_inflow_without_a_type_runs_as_a_concentration(tmp_path):
         raingages={"RG1": {"format": "INTENSITY", "interval": "0:06", "source": "TIMESERIES"}},
         pollutants={"TSS": {}},
         timeseries={"RG1": [(datetime(2000, 1, 1), 0.0)], "C": [("0:00", 10.0), ("6:00", 10.0)]},
-        inflows={"J1": {"Constituent": "TSS", "TimeSeries": "C"}},
+        inflows={"J1": {"TSS": {"TimeSeries": "C"}}},
     )
     run_model(gen, tmp_path)
     row = _section_row((tmp_path / "model.inp").read_text(), "INFLOWS", "J1")
     assert row[:4] == ["J1", "TSS", "C", "CONCEN"]
+
+
+def _node_concentration(gen: SWMMInputGenerator, tmp_path: Path) -> float:
+    """Run ``gen`` and return P1's concentration at J1 in the last report period."""
+    _, out = run_swmm(gen.generate(tmp_path / "model.inp"))
+    with SWMMResults(out) as res:
+        return float(res.node_series("J1", "P1")[-1])
+
+
+def test_a_node_takes_a_flow_and_a_mass_inflow_together(tmp_path):
+    # The model is in LPS: 0.5 mg/s mixed into 0.5 L/s is 1 mg/L.
+    gen = _rain_free(
+        pollutants={"P1": {}},
+        inflows={"J1": {"FLOW": {"Baseline": 0.5}, "P1": {"Type": "MASS", "Baseline": 0.5}}},
+    )
+    assert _node_concentration(gen, tmp_path) == pytest.approx(1.0, rel=1e-3)
 
 
 def test_a_long_report_list_reaches_every_named_node(tmp_path):
