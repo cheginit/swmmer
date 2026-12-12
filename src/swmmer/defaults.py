@@ -224,7 +224,7 @@ class SWMMOptions:
     infiltration: InfiltrationType = "HORTON"
     flow_routing: FlowRouting = "DYNWAVE"
     link_offsets: LinkOffsets = "DEPTH"
-    # In m/m; SWMM raises any flatter slope to it, which steadies routing on flat terrain.
+    # In m/m; SWMM raises any flatter conduit slope to it, which steadies flat networks.
     # to_inp_section writes the percent SWMM reads.
     min_slope: float = 0.001
     allow_ponding: bool = False
@@ -880,8 +880,8 @@ class WeirDefaults:
     flap_gate: YesNo = "NO"
     end_con: float = 0.0
     end_coeff: float = 0.0
-    # YES switches a submerged weir to the orifice equation; without it, a weir drowned by a
-    # parallel orifice oscillates every step (SWMM Applications Manual 7.3).
+    # YES lets a weir flow as an orifice once water covers its opening; without it, a weir
+    # drowned by a parallel orifice oscillates every step (SWMM Applications Manual 7.3).
     surcharge: YesNo = "YES"
 
     _columns: ClassVar[list[str]] = [
