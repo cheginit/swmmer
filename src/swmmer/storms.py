@@ -217,9 +217,9 @@ def build_nrcs_hyetograph(
 ) -> Hyetograph:
     """Distribute a total depth into an SCS design-storm hyetograph.
 
-    The SCS Type II/III curves are defined over a 24-hour storm; for a
-    non-24-hour ``duration`` the dimensionless curve is stretched to that span
-    (exact for the standard ``"24-hr"`` case).
+    The SCS Type II/III curves are defined over a 24-hour storm.  A shorter storm is
+    the most intense part of that curve with its duration, rescaled to the total
+    depth, so it nests in the 24-hour storm; a longer one stretches the curve.
 
     Parameters
     ----------
@@ -228,7 +228,7 @@ def build_nrcs_hyetograph(
     storm_type : {"II", "III"}, default "II"
         SCS distribution: ``"II"`` (national) or ``"III"`` (coastal / Florida).
     duration : str, default "24-hr"
-        Storm-duration label; sets the span the curve is stretched over.
+        Storm-duration label, such as ``"6-hr"``.
     dt_min : int, default 6
         Hyetograph time step (minutes); must divide the duration.
     start : str or datetime, optional
@@ -271,16 +271,23 @@ def build_nrcs_hyetograph(
         raise ValueError(msg)
     n = round(dur_min / dt_min)
 
-    curve = _SCS_24H[storm_type]
-    curve_h = np.array([h for h, _ in curve])
-    curve_f = np.array([f for _, f in curve])
-    grid_h = curve_h / 24.0 * dur_h  # stretch the 24-h curve onto this span
+    curve_h = np.array([h for h, _ in _SCS_24H[storm_type]])
+    curve_f = np.array([f for _, f in _SCS_24H[storm_type]])
 
     depth_unit = total_depth_mm if rain_dat_unit == "MM" else total_depth_mm / _MM_PER_IN
     # linspace lands the last edge exactly on dur_h (no float drift); since dt_min
     # divides dur_min, the step is exactly dt_min minutes.
     edges_h = np.linspace(0.0, dur_h, n + 1)
-    cum = np.interp(edges_h, grid_h, curve_f) * depth_unit  # cumulative depth
+    if dur_h < 24.0:
+        # The curve is piecewise linear, so its wettest window starts where an end
+        # meets a tabulated hour.
+        starts = np.clip(np.concatenate([curve_h, curve_h - dur_h]), 0.0, 24.0 - dur_h)
+        wet = np.interp(starts + dur_h, curve_h, curve_f) - np.interp(starts, curve_h, curve_f)
+        frac = np.interp(starts[np.argmax(wet)] + edges_h, curve_h, curve_f)
+        frac = (frac - frac[0]) / (frac[-1] - frac[0])
+    else:
+        frac = np.interp(edges_h, curve_h / 24.0 * dur_h, curve_f)
+    cum = frac * depth_unit  # cumulative depth
     incr = np.diff(cum)  # per-interval depth (>= 0; curve is monotone)
     intensity = incr / (dt_min / 60.0)  # depth-unit per hour
 
