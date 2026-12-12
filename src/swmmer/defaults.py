@@ -587,7 +587,9 @@ class StorageDefaults:
     that the unit can surcharge before it floods.  The optional trailing Green-Ampt
     columns (``psi``, ``ksat``, ``imd``) describe exfiltration through the storage
     bottom, used when a storage unit drains by percolation.  When ``ksat`` is positive,
-    the row is extended with their values.
+    the row is extended with their values.  Under SI flow units the bundled engine
+    reads a FUNCTIONAL unit's bottom area for seepage in m2 as ft2, so give a unit that
+    seeps a TABULAR shape, whose curve it converts.
     """
 
     invert_elev: float = 0.0
