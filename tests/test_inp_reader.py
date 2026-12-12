@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from swmmer import SWMMInputGenerator, run_swmm
+from swmmer.defaults import OrificeDefaults, WeirDefaults
 
 _EXAMPLE1 = Path(__file__).parent / "data" / "swmmer" / "test_example1.inp"
 _ENGINE_MODELS = (
@@ -205,8 +206,8 @@ def test_passthrough_text_decodes_a_quoted_name_as_one_token(tmp_path):
 def test_omitted_flap_gates_stay_open(tmp_path):
     text = "[ORIFICES]\nR J O SIDE 0 0.65\n[WEIRS]\nW J O TRANSVERSE 1 1.84\n"
     gen = SWMMInputGenerator.from_inp(_model(tmp_path, text))
-    assert gen.orifices["R"]["FlapGate"] == "NO"
-    assert gen.weirs["W"]["FlapGate"] == "NO"
+    assert OrificeDefaults().to_inp_row("R", **gen.orifices["R"]).split()[6] == "NO"
+    assert WeirDefaults().to_inp_row("W", **gen.weirs["W"]).split()[6] == "NO"
 
 
 def test_one_storage_seepage_value_is_ksat(tmp_path):

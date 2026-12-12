@@ -766,18 +766,14 @@ class PumpDefaults:
 class OrificeDefaults:
     """Default values for orifice links.
 
-    ``flap_gate`` is "YES" by default, making the orifice a one-way
-    (controlled-release) outlet.  With a SWMM SIDE orifice and
-    ``FlapGate=NO``, a downstream junction that surcharges above the orifice's
-    water level drives flow *backward* through it into the upstream node;
-    ``FlapGate=YES`` clips that negative flow to zero.  Override to ``"NO"``
-    for a bidirectional orifice.
+    ``flap_gate`` defaults to "NO", as in SWMM.  A gate blocks reverse flow and adds a
+    head loss to forward flow, so set "YES" only for an orifice that has one.
     """
 
     orifice_type: OrificeType = "SIDE"
     crest_height: float = 0.0
     disch_coeff: float = 0.65
-    flap_gate: YesNo = "YES"
+    flap_gate: YesNo = "NO"
     open_close_time: float = 0.0
 
     _columns: ClassVar[list[str]] = [
@@ -829,17 +825,16 @@ class OrificeDefaults:
 class WeirDefaults:
     """Default values for weir links.
 
-    ``flap_gate`` defaults to "YES", making the weir one-way: flow over a
-    crest is physically gravity-driven, and SWMM with ``FlapGate=NO`` would
-    allow reverse flow whenever the downstream junction surcharges above the
-    crest.  Override to ``"NO"`` for a bidirectional weir.
+    ``flap_gate`` defaults to "NO", as in SWMM.  A gate blocks reverse flow and adds a
+    head loss to forward flow, so set "YES" only for a weir that has one.  SWMM ignores
+    the gate of a ROADWAY weir.
     """
 
     weir_type: WeirType = "TRANSVERSE"
     crest_height: float = 0.0
     # SI sharp-crested transverse weir; US models get 3.33. Used when a weir sets none.
     disch_coeff: float = 1.84
-    flap_gate: YesNo = "YES"
+    flap_gate: YesNo = "NO"
     end_con: float = 0.0
     end_coeff: float = 0.0
     # YES switches a submerged weir to the orifice equation; without it, a weir drowned by a

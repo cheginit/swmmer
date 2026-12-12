@@ -133,9 +133,6 @@ _INFILTRATION_COLUMNS = {
 _STORAGE_HEAD = ["InvertElev", "MaxDepth", "InitDepth", "StorageCurve$"]
 # SWMM separates a date's parts with / or -, as in 01/31/2000, 2000-01-31, or JAN-31-2000.
 _DATE = re.compile(r"^\w+[-/]\w+[-/]\w+$")
-# What SWMM uses for an optional column a row leaves out, where the generator's
-# default differs.
-_OMITTED = {"ORIFICES": {"FlapGate": "NO"}, "WEIRS": {"FlapGate": "NO"}}
 _NODE_SECTIONS = ("JUNCTIONS", "OUTFALLS", "STORAGE", "DIVIDERS")
 _LINK_SECTIONS = ("CONDUITS", "PUMPS", "ORIFICES", "WEIRS", "OUTLETS")
 _SEEPAGE = ["Psi", "Ksat", "IMD"]
@@ -560,11 +557,7 @@ def _check_hotstart_order(rows: dict[str, list[_Row]], order: list[str]) -> None
 
 
 def _complete(kwargs: dict[str, Any]) -> None:
-    """Fill in SWMM's values for omitted columns; raise for rows SWMM leaves at zero."""
-    for section, omitted in _OMITTED.items():
-        for props in kwargs.get(section.lower(), {}).values():
-            for key, value in omitted.items():
-                props.setdefault(key, value)
+    """Raise for subcatchments whose parameters SWMM leaves at zero."""
     for section in ("subareas", "infiltration"):
         if missing := sorted(set(kwargs.get("subcatchments", {})) - set(kwargs.get(section, {}))):
             # SWMM leaves the parameters zero; the generator would write its defaults.
