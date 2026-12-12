@@ -318,12 +318,17 @@ def write_rain_dat(hyeto: Hyetograph, path: str | Path, *, comment: str = "") ->
 
     Raises
     ------
+    ValueError
+        If a time has seconds, which the file's minute resolution would drop.
     IsADirectoryError
         If ``path`` is an existing directory.
     OSError
         If the parent directory cannot be created.
 
     """
+    if odd := [t for t in hyeto.times if t.second or t.microsecond]:
+        msg = f"rain file times are whole minutes; {odd[0]} has seconds"
+        raise ValueError(msg)
     path = prepare_output_file(path, what="rain .dat file")
     lines = [f";{comment}"] if comment else []
     lines.extend(

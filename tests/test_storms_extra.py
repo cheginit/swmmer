@@ -76,3 +76,9 @@ def test_the_default_storm_is_type_ii():
     default = build_nrcs_hyetograph(100.0)
     type_ii = build_nrcs_hyetograph(100.0, storm_type="II")
     assert np.array_equal(default.intensity, type_ii.intensity)
+
+
+def test_a_rain_file_refuses_times_with_seconds(tmp_path):
+    hyeto = build_nrcs_hyetograph(10.0, start=datetime(2000, 1, 1, 0, 0, 30))
+    with pytest.raises(ValueError, match="whole minutes"):
+        write_rain_dat(hyeto, tmp_path / "rain.dat")
