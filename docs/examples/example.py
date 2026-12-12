@@ -7,7 +7,7 @@
 #       extension: .py
 #       format_name: percent
 #       format_version: '1.3'
-#       jupytext_version: 1.19.7
+#       jupytext_version: 1.19.4
 #   kernelspec:
 #     display_name: dev
 #     language: python
@@ -38,7 +38,15 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 
 import swmmer
-from swmmer import LinkAttr, NodeAttr, SubcatchAttr, SWMMResults, SystemAttr, run_swmm
+from swmmer import (
+    LinkAttr,
+    NodeAttr,
+    SubcatchAttr,
+    SWMMResults,
+    SystemAttr,
+    read_report,
+    run_swmm,
+)
 
 INP = Path("data/example1.inp")
 swmmer.__version__
@@ -144,17 +152,18 @@ fig, _ = swmmer.plot.plot_profile(data, headwater, outfall)
 # %% [markdown]
 # ## 6. Analysis
 #
-# Peak flow per conduit, and total flooded volume per node. `to_pandas` gives a
-# tidy time-indexed DataFrame when pandas is installed (`swmmer[pandas]`).
+# Peak flow per conduit, and the flood volume of each node from the report, which
+# the engine sums over every routing step; the reporting-step series above would
+# miss a short flood. `to_pandas` gives a tidy time-indexed DataFrame when pandas
+# is installed (`swmmer[pandas]`).
 
 # %%
-dt_s = (t[1] - t[0]) * 3600.0
-flood_vol = {n: res.node_series(n, NodeAttr.FLOODING).sum() * dt_s for n in res.node_names}
-flooded = {n: v for n, v in flood_vol.items() if v > 0}
+floods = read_report(rpt).tables.get("Node Flooding Summary")
+flood_vol = dict(zip(floods.names, floods.column(4).tolist(), strict=True)) if floods else {}
 
 print(f"peak system outfall flow : {outflow.max():.2f} cfs")
 print(f"busiest conduit          : {busiest} at {peak_flow[busiest]:.2f} cfs")
-print(f"nodes that flood         : {sorted(flooded) or 'none'}")
+print(f"flood volume (10^6 gal)  : {flood_vol or 'none'}")
 
 df = res.to_pandas(LinkAttr.FLOW, element_type="link")
 df.iloc[:, :5].describe().loc[["max", "mean"]]
