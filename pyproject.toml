@@ -113,7 +113,6 @@ sdist.exclude = [
 # only with BUILD_TESTS and BUILD_DOCS.
 sdist.include = [
   "/AUTHORS.md",
-  "/cmake/",
   "/CMakeLists.txt",
   "/extern/Stormwater-Management-Model/cmake/",
   "/extern/Stormwater-Management-Model/CMakeLists.txt",

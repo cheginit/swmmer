@@ -2,6 +2,3 @@
 	path = extern/Stormwater-Management-Model
 	url = https://github.com/cheginit/Stormwater-Management-Model.git
 	branch = fix/swmmer-engine-fixes
-	# The CMake build patches cmake/openmp.cmake in place (macOS OpenMP); ignore
-	# that worktree churn so it never dirties the superproject or the scm version.
-	ignore = dirty
