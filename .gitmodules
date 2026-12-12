@@ -1,4 +1,4 @@
 [submodule "extern/Stormwater-Management-Model"]
 	path = extern/Stormwater-Management-Model
 	url = https://github.com/cheginit/Stormwater-Management-Model.git
-	branch = fix/swmmer-engine-fixes
+	branch = develop

@@ -74,9 +74,9 @@ docs: add example notebook for elevation grid
 ## Updating the SWMM Engine
 
 The engine source is the `extern/Stormwater-Management-Model` submodule. It tracks the
-`fix/swmmer-engine-fixes` branch of the
+`develop` branch of the
 [cheginit fork](https://github.com/cheginit/Stormwater-Management-Model) of pyswmm's
-engine, where engine fixes land before each goes upstream as its own pull request. A
+engine, where engine fixes merge before each goes upstream as its own pull request. A
 checkout whose submodule still fetches from pyswmm needs `git submodule sync` to reach
 the fork. pixi caches the editable build by `pyproject.toml`, so after moving the
 submodule rebuild the engine:
