@@ -18,7 +18,7 @@ from swmmer import (
     run_swmm,
     write_rain_dat,
 )
-from swmmer.defaults import GroundwaterDefaults, RaingageDefaults, ReportOptions
+from swmmer.defaults import GroundwaterDefaults, ReportOptions
 
 
 def build_model(**sections: Any) -> SWMMInputGenerator:
@@ -94,8 +94,12 @@ def test_hyetograph_raingage_props_match_the_written_rain_file(tmp_path):
     assert report_value(rpt, "Total Precipitation") == pytest.approx(100.0, rel=1e-3)
 
 
-def test_default_raingage_format_is_volume():
-    assert RaingageDefaults().format == "VOLUME"
+def test_a_rain_file_gage_without_a_format_reads_intensities(tmp_path):
+    hyeto = build_nrcs_hyetograph(100.0, dt_min=6)
+    dat = write_rain_dat(hyeto, tmp_path / "rain.dat")
+    gage = {"filename": str(dat), "station_id": hyeto.gage, "interval": "0:06", "rain_units": "MM"}
+    rpt = run_model(build_model(raingages={"RG1": gage}), tmp_path)
+    assert report_value(rpt, "Total Precipitation") == pytest.approx(100.0, rel=1e-3)
 
 
 def test_default_groundwater_row_runs_in_the_engine(tmp_path):

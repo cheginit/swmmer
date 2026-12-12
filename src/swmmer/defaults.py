@@ -1340,9 +1340,8 @@ class RaingageDefaults:
     - FILE (default): Reads rainfall from external file
     - TIMESERIES: Uses time series defined in [TIMESERIES] section
 
-    The default format is VOLUME (depth per interval).  Files from
-    :func:`~swmmer.write_rain_dat` hold intensities, so build their gage with
-    ``Hyetograph.raingage_props``.
+    The default format is INTENSITY, which reads the files :func:`~swmmer.write_rain_dat`
+    writes; ``Hyetograph.raingage_props`` builds their gage.
 
     For FILE source, provide: filename, station_id, rain_units
     For TIMESERIES source, provide: timeseries (name of the time series)
@@ -1354,7 +1353,7 @@ class RaingageDefaults:
         raingages={"RG1": {"source": "TIMESERIES", "timeseries": "TS1"}}
     """
 
-    format: RainFormat = "VOLUME"
+    format: RainFormat = "INTENSITY"
     interval: str = "1:00"
     scf: float = 1.0
     source: RainSource = "FILE"

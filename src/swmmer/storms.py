@@ -314,8 +314,7 @@ def write_rain_dat(hyeto: Hyetograph, path: str | Path, *, comment: str = "") ->
 
     Notes
     -----
-    The file holds intensities.  Build its gage with ``Hyetograph.raingage_props``;
-    the ``raingages`` default format (VOLUME) would read the values as depths.
+    The file holds intensities.  Build its gage with ``Hyetograph.raingage_props``.
 
     Raises
     ------
