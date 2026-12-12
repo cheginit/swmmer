@@ -557,6 +557,10 @@ class OutfallDefaults:
 class StorageDefaults:
     """Default values for storage units.
 
+    ``max_depth`` and the area have no default.  A FUNCTIONAL unit's surface area is
+    ``constant + coefficient * depth**exponent``, in m2 (ft2 for US flow units), so give
+    ``constant`` for a constant area; a TABULAR unit names its curve in ``coefficient``.
+
     The field named ``ponded_area`` maps to SWMM's **SurDepth** column
     (additional depth above ``MaxDepth`` where water can pond on the surface
     before being lost to the flooding-loss term).  The optional trailing
@@ -567,10 +571,10 @@ class StorageDefaults:
     """
 
     invert_elev: float = 0.0
-    max_depth: float = 10.0  # m
+    max_depth: float | None = None
     init_depth: float = 0.0
     storage_curve: StorageCurveType = "FUNCTIONAL"
-    coefficient: float = 1000.0  # m^2 with the default exponent of 0
+    coefficient: float | str = 0.0
     exponent: float = 0.0
     constant: float = 0.0
     ponded_area: float = 0.0  # a depth: SWMM's SurDepth above MaxDepth
@@ -635,6 +639,7 @@ class StorageDefaults:
             "Ksat": overrides.get("Ksat", overrides.get("ksat", self.ksat)),
             "IMD": overrides.get("IMD", overrides.get("imd", self.imd)),
         }
+        _require("storage", name, data, "MaxDepth")
         w = self._widths
         common = (
             f"{name:<{w[0]}} {_format_value(data['InvertElev']):<{w[1]}} "
@@ -657,6 +662,10 @@ class StorageDefaults:
                 f"{_format_value(data['PondedArea']):<{w[8]}} "
                 f"{_format_value(data['EvapFrac'])}{seepage_tail}"
             )
+        _require("storage", name, data, "Coefficient", "Exponent", "Constant")
+        if not float(data["Coefficient"]) and not float(data["Constant"]):
+            msg = f"storage {name!r} has no area: give constant or coefficient"
+            raise ValueError(msg)
         return (
             f"{common}{data['StorageCurve']:<{w[4]}} {_format_value(data['Coefficient']):<{w[5]}} "
             f"{_format_value(data['Exponent']):<{w[6]}} {_format_value(data['Constant']):<{w[7]}} "
@@ -1875,7 +1884,6 @@ _SI_TO_US: dict[type, dict[str, float]] = {
         "ebot": 1 / _FT,
         "egw": 1 / _FT,
     },
-    StorageDefaults: {"max_depth": 1 / _FT, "coefficient": 1 / _FT**2},
     XSectionDefaults: {"geom1": 1 / _FT},
     ConduitDefaults: {"in_offset": 1 / _FT, "out_offset": 1 / _FT},
     WeirDefaults: {

@@ -24,7 +24,7 @@ def _full_generator() -> SWMMInputGenerator:
         infiltration={"S1": {}},
         junctions={"J1": {}},
         outfalls={"O1": {}},
-        storage={"ST1": {}},
+        storage={"ST1": {"max_depth": 3.0, "constant": 500.0}},
         conduits={"C1": {}},
         pumps={"P1": {}},
         orifices={"OR1": {}},
@@ -202,28 +202,26 @@ def test_explicit_unit_values_are_written_as_given(tmp_path: Path, flow_units):
 
 
 @pytest.mark.parametrize(
-    ("flow_units", "storage", "geom1", "offsets", "aquifer"),
+    ("flow_units", "geom1", "offsets", "aquifer"),
     [
-        ("CFS", (32.8084, 10763.9), 3.28084, (0.0,) * 2, (0.1, 15.0, 14.0, 0.002, 10.0)),
-        ("LPS", (10.0, 1000.0), 1.0, (0.0,) * 2, (2.54, 4.572, 4.2672, 0.0508, 3.048)),
+        ("CFS", 3.28084, (0.0,) * 2, (0.1, 15.0, 14.0, 0.002, 10.0)),
+        ("LPS", 1.0, (0.0,) * 2, (2.54, 4.572, 4.2672, 0.0508, 3.048)),
     ],
 )
-def test_storage_link_and_aquifer_defaults_follow_flow_units(
-    tmp_path: Path, flow_units, storage, geom1, offsets, aquifer
+def test_link_and_aquifer_defaults_follow_flow_units(
+    tmp_path: Path, flow_units, geom1, offsets, aquifer
 ):
-    """SI-valued storage and link placeholders and US-valued aquifer defaults match the model units."""
+    """SI-valued link placeholders and US-valued aquifer defaults match the model units."""
     gen = SWMMInputGenerator(
         options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000", flow_units=flow_units),
         junctions={"J1": {}},
         outfalls={"O1": {}},
-        storage={"ST": {}},
         conduits={"C1": {"inlet_node": "J1", "outlet_node": "O1"}},
         aquifers={"AQ": {}},
     )
     text = gen.generate(tmp_path / "placeholders.inp").read_text()
-    st, cond = _inp_rows(text, "STORAGE")[0], _inp_rows(text, "CONDUITS")[0]
+    cond = _inp_rows(text, "CONDUITS")[0]
     xs, aq = _inp_rows(text, "XSECTIONS")[0], _inp_rows(text, "AQUIFERS")[0]
-    assert (float(st[2]), float(st[5])) == pytest.approx(storage, rel=1e-5)
     assert float(xs[2]) == pytest.approx(geom1, rel=1e-5)
     assert (float(cond[5]), float(cond[6])) == pytest.approx(offsets, rel=1e-5)
     assert [float(aq[i]) for i in (4, 6, 8, 9, 11)] == pytest.approx(aquifer, rel=1e-5)
@@ -318,7 +316,7 @@ def test_from_rain_data_takes_a_time_only_with_its_date_from_the_rain():
 def test_storage_surdepth_key_is_accepted():
     import swmmer.defaults as d
 
-    row = d.StorageDefaults().to_inp_row("ST1", SurDepth=2.5)
+    row = d.StorageDefaults().to_inp_row("ST1", max_depth=3, constant=500, SurDepth=2.5)
     assert row.split()[8] == "2.5"
 
 
@@ -495,8 +493,10 @@ def test_tabular_storage_needs_a_curve_name():
     import swmmer.defaults as d
 
     with pytest.raises(ValueError, match="curve name"):
-        d.StorageDefaults().to_inp_row("ST1", storage_curve="TABULAR")
-    row = d.StorageDefaults().to_inp_row("ST1", storage_curve="TABULAR", coefficient="CRV")
+        d.StorageDefaults().to_inp_row("ST1", max_depth=3, storage_curve="TABULAR")
+    row = d.StorageDefaults().to_inp_row(
+        "ST1", max_depth=3, storage_curve="TABULAR", coefficient="CRV"
+    )
     assert row.split()[4:6] == ["TABULAR", "CRV"]
 
 
@@ -605,19 +605,18 @@ def test_an_outfall_with_a_tide_gate_and_a_route_raises():
     assert OutfallDefaults().to_inp_row("O", TideGate="NO", RouteTo="S1").split()[-1] == "S1"
 
 
-def test_a_us_storage_default_keeps_its_area_with_another_exponent(tmp_path: Path):
-    # area = coefficient * depth ** exponent: 1000 m2 at 1 m deep in either unit system.
-    rows = {}
-    for units in ("CMS", "CFS"):
-        gen = SWMMInputGenerator(
-            options=SWMMOptions(flow_units=units, start_date="01/01/2000", end_date="01/02/2000"),
-            storage={"P": {"exponent": 1}},
-        )
-        text = gen.generate(tmp_path / f"{units}.inp").read_text()
-        rows[units] = _inp_rows(text, "STORAGE")[0]
-    depth_ft = 1 / 0.3048
-    area_ft2 = float(rows["CFS"][5]) * depth_ft
-    assert area_ft2 * 0.3048**2 == pytest.approx(float(rows["CMS"][5]) * 1.0, rel=1e-6)
+def test_storage_needs_its_depth_and_area():
+    from swmmer.defaults import StorageDefaults
+
+    with pytest.raises(ValueError, match="storage 'P' needs MaxDepth"):
+        StorageDefaults().to_inp_row("P", constant=200)
+    with pytest.raises(ValueError, match="no area"):
+        StorageDefaults().to_inp_row("P", max_depth=2)
+    with pytest.raises(ValueError, match="needs Coefficient"):
+        StorageDefaults().to_inp_row("P", max_depth=1, constant=5, coefficient=None)
+    # A constant area adds nothing from the coefficient.
+    row = StorageDefaults().to_inp_row("P", max_depth=2, constant=200).split()
+    assert [float(v) for v in row[5:8]] == [0.0, 0.0, 200.0]
 
 
 def test_weirs_and_orifices_have_no_flap_gate_by_default():
