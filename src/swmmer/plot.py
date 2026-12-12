@@ -162,16 +162,186 @@ def _parse_links(
     return links
 
 
-def _parse_xsections(sec: _Rows) -> dict[str, dict[str, Any]]:
+# Full heights of SWMM's standard arch and ellipse sizes, in inches, by size code
+# (xsect.dat); a size code stands in for the height when Geom2 is 0.
+_ARCH_HEIGHTS = (
+    11,
+    13.5,
+    15.5,
+    18,
+    22.5,
+    26.625,
+    31.3125,
+    36,
+    40,
+    45,
+    54,
+    62,
+    72,
+    77.5,
+    87.125,
+    96.875,
+    106.5,
+    13,
+    15,
+    18,
+    20,
+    24,
+    29,
+    33,
+    38,
+    43,
+    47,
+    52,
+    57,
+    31,
+    36,
+    41,
+    46,
+    51,
+    55,
+    59,
+    63,
+    67,
+    71,
+    75,
+    79,
+    83,
+    87,
+    91,
+    55,
+    57,
+    59,
+    61,
+    63,
+    65,
+    67,
+    69,
+    71,
+    73,
+    75,
+    77,
+    79,
+    81,
+    83,
+    85,
+    87,
+    89,
+    91,
+    93,
+    95,
+    97,
+    100,
+    101,
+    103,
+    105,
+    107,
+    109,
+    111,
+    113,
+    115,
+    118,
+    119,
+    121,
+    112,
+    114,
+    116,
+    118,
+    120,
+    122,
+    124,
+    126,
+    128,
+    130,
+    132,
+    134,
+    136,
+    138,
+    140,
+    142,
+    144,
+    146,
+    148,
+    150,
+    152,
+    154,
+    156,
+    158,
+)
+_ELLIPSE_MINOR = (
+    14,
+    19,
+    22,
+    24,
+    27,
+    29,
+    32,
+    34,
+    38,
+    43,
+    48,
+    53,
+    58,
+    63,
+    68,
+    72,
+    77,
+    82,
+    87,
+    92,
+    97,
+    106,
+    116,
+)
+_ELLIPSE_MAJOR = (
+    23,
+    30,
+    34,
+    38,
+    42,
+    45,
+    49,
+    53,
+    60,
+    68,
+    76,
+    83,
+    91,
+    98,
+    106,
+    113,
+    121,
+    128,
+    136,
+    143,
+    151,
+    166,
+    180,
+)
+_SIZE_CODES = {
+    "ARCH": _ARCH_HEIGHTS,
+    "HORIZ_ELLIPSE": _ELLIPSE_MINOR,
+    "VERT_ELLIPSE": _ELLIPSE_MAJOR,
+}
+
+
+def _parse_xsections(sec: _Rows, *, us: bool) -> dict[str, dict[str, Any]]:
     """Parse [XSECTIONS] heights; IRREGULAR and STREET rows carry an identifier, so are skipped."""
     out: dict[str, dict[str, Any]] = {}
     for r in sec.get("XSECTIONS", []):
         if len(r) < 3 or r[1].upper() in {"IRREGULAR", "STREET"}:
             continue
         try:
-            out[r[0]] = {"shape": r[1], "height": float(r[2])}
+            height, *rest = (float(v) for v in [*r[2:5], "0", "0"][:3])
         except ValueError:
             continue
+        sizes = _SIZE_CODES.get(r[1].upper())
+        code = rest[1] if rest[0] else height  # SWMM's size code: Geom3, or Geom1 alone
+        if sizes is not None and code > 0:
+            if not 1 <= int(code) <= len(sizes):
+                continue
+            height = sizes[int(code) - 1] / 12 if us else sizes[int(code) - 1] * 0.0254
+        out[r[0]] = {"shape": r[1], "height": height}
     return out
 
 
@@ -217,7 +387,9 @@ def read_inp(path: str | Path) -> InpData:
         nodes=_parse_nodes(sec, coords),
         links=_parse_links(sec, coords, verts),
         subcatchments=_parse_subcatchments(sec),
-        xsections=_parse_xsections(sec),
+        xsections=_parse_xsections(
+            sec, us=options.get("FLOW_UNITS", "CFS").upper() in {"CFS", "GPM", "MGD"}
+        ),
         link_offsets=options.get("LINK_OFFSETS", "DEPTH"),
     )
 
