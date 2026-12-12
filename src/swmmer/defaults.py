@@ -15,11 +15,21 @@ Every default is in SI units (m, m^2, mm, mm/hr, and the SI weir coefficient).
 
 from __future__ import annotations
 
-__lazy_modules__ = ["ast", "collections.abc", "datetime", "inspect", "numpy", "pathlib", "re"]
+__lazy_modules__ = [
+    "ast",
+    "collections.abc",
+    "datetime",
+    "inspect",
+    "itertools",
+    "numpy",
+    "pathlib",
+    "re",
+]
 
 import ast
 import functools
 import inspect
+import itertools
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
@@ -177,8 +187,14 @@ def _reject_unknown_keys[R: Callable[..., str]](row: R) -> R:
 
 
 def _parse_swmm_datetime(date_str: str, time_str: str) -> datetime:
-    """Parse SWMM ``MM/DD/YYYY`` + ``HH:MM:SS`` strings into a naive ``datetime``."""
-    return datetime.strptime(f"{date_str} {time_str}", "%m/%d/%Y %H:%M:%S")  # noqa: DTZ007
+    """Parse a SWMM ``MM/DD/YYYY`` date and an ``H:MM[:SS]`` or decimal-hour time."""
+    day = datetime.strptime(date_str, "%m/%d/%Y")  # noqa: DTZ007
+    if ":" not in time_str:
+        return day + timedelta(hours=float(time_str))
+    hours, minutes, *seconds = time_str.split(":")
+    return day + timedelta(
+        hours=int(hours), minutes=int(minutes), seconds=int(seconds[0]) if seconds else 0
+    )
 
 
 # Allowed values of the enumerated OPTIONS fields, from the Literal aliases;
@@ -307,24 +323,23 @@ class SWMMOptions:
         cls,
         times: Sequence[datetime],
         *,
-        sim_tail_hours: float = 0.0,
+        sim_tail_hours: float = 24.0,
         validate_overlap: bool = False,
         **kwargs: Any,
     ) -> Self:
         """Create SWMMOptions with the simulation window derived from rain timestamps.
 
-        START/END default to the rain's first/last timestamp; any ``start_date``/
-        ``end_date`` in ``kwargs`` overrides (filled only when ``None``).  The
-        end is extended by ``sim_tail_hours`` so the run covers the recession
-        after the last rain step.
+        START defaults to the rain's first timestamp and END to the end of its last
+        interval plus ``sim_tail_hours``, so the run covers the recession after the rain;
+        any ``start_date``/``end_date`` in ``kwargs`` overrides (filled only when ``None``).
 
         Parameters
         ----------
         times : Sequence[datetime]
             Rain-gage timestamps (the hyetograph interval starts).  ``pandas``
             ``Timestamp`` objects are accepted, since they subclass ``datetime``.
-        sim_tail_hours : float, default 0.0
-            Hours to extend END past the last rain timestamp.
+        sim_tail_hours : float, default 24.0
+            Hours to extend END past the end of the last rain interval.
         validate_overlap : bool, default False
             If True, raise when an explicit start/end window is supplied that does
             not overlap the rain (avoids silent zero-rain runs for a user-provided
@@ -348,29 +363,19 @@ class SWMMOptions:
         if not times:
             msg = "from_rain_data requires at least one rain timestamp; got an empty sequence."
             raise ValueError(msg)
-        rain_lo, rain_hi = min(times), max(times)
+        times.sort()
+        rain_lo, rain_hi = times[0], times[-1]
+        # Timestamps start intervals of the gage's recording step, the shortest gap
+        # between them, since a gage may skip dry intervals.
+        step = min((b - a for a, b in itertools.pairwise(times) if b > a), default=timedelta(0))
+        rain_end = rain_hi + step
         start_dt = rain_lo
-        end_dt = rain_hi + timedelta(hours=sim_tail_hours)
-
-        if validate_overlap and (kwargs.get("start_date") or kwargs.get("end_date")):
-            win_start = (
-                _parse_swmm_datetime(kwargs["start_date"], kwargs.get("start_time") or "00:00:00")
-                if kwargs.get("start_date")
-                else start_dt
-            )
-            win_end = (
-                _parse_swmm_datetime(kwargs["end_date"], kwargs.get("end_time") or "23:59:00")
-                if kwargs.get("end_date")
-                else end_dt
-            )
-            if rain_hi < win_start or rain_lo > win_end:
-                msg = (
-                    f"Rain data spans [{rain_lo}, {rain_hi}] but the simulation window is "
-                    f"[{win_start}, {win_end}] -- they do not overlap, so the run would see zero "
-                    f"rainfall. Align the start/end dates with the rain .dat, or drop the "
-                    f"date overrides to derive the window from the rain."
-                )
-                raise ValueError(msg)
+        end_dt = rain_end + timedelta(hours=sim_tail_hours)
+        if end_dt <= start_dt:
+            msg = "one rain timestamp with sim_tail_hours 0 leaves the run no length"
+            raise ValueError(msg)
+        window = ("start_date", "start_time", "end_date", "end_time")
+        check = validate_overlap and any(kwargs.get(k) for k in window)
 
         defaults = {
             "start_date": start_dt.strftime("%m/%d/%Y"),
@@ -388,7 +393,24 @@ class SWMMOptions:
                 and (k.endswith("_date") or k.replace("_time", "_date") in from_rain)
             }
         )
-        return cls(**kwargs)
+        options = cls(**kwargs)
+        if check:
+            win_start = _parse_swmm_datetime(
+                cast("str", options.start_date), cast("str", options.start_time)
+            )
+            win_end = _parse_swmm_datetime(
+                cast("str", options.end_date), cast("str", options.end_time)
+            )
+            # A lone timestamp has no interval, so its rain falls at that instant.
+            before = rain_end <= win_start if step else rain_hi < win_start
+            if before or rain_lo >= win_end:
+                msg = (
+                    f"Rain data spans [{rain_lo}, {rain_end}] but the simulation window is "
+                    f"[{win_start}, {win_end}], so the run would see no rain. Align the "
+                    "start and end with the rain, or drop the overrides to derive them from it."
+                )
+                raise ValueError(msg)
+        return options
 
     def to_inp_section(self) -> str:
         """Generate OPTIONS section content."""
