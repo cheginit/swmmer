@@ -11,10 +11,11 @@ if(NOT EXISTS ${SWMM_DIR}/CMakeLists.txt)
     "Run: git submodule update --init --recursive")
 endif()
 
-# Local macOS builds swap the submodule's openmp.cmake for find_package(OpenMP) until
-# add_subdirectory has read it; see cmake/swmm_openmp.cmake.
-include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/swmm_openmp.cmake)
-swmm_engine_openmp_pre(${SWMM_DIR})
+# Local macOS builds link the env's libomp; release wheels build LLVM libomp from source,
+# the engine's default, since the conda toolchain cannot build it.
+if(APPLE AND NOT DEFINED ENV{CIBUILDWHEEL})
+  set(BUILD_LIBOMP OFF)
+endif()
 
 # Windows wheels also ship vcomp140.dll, the OpenMP runtime swmm5.dll links, so they run
 # without the VC++ redistributable. Set before add_subdirectory, whose scope reads it.
@@ -25,9 +26,6 @@ endif()
 # SWMM installs runswmm in bin/ and the libraries in lib/, the layout runswmm's RPATH and
 # swmmer.run.find_output_lib expect.
 add_subdirectory(${SWMM_DIR} ${CMAKE_BINARY_DIR}/swmm-build)
-
-# find_package(OpenMP) made an imported target, so the build never reads the patch again.
-swmm_engine_openmp_post(${SWMM_DIR})
 
 # macOS wheels bundle LLVM libomp: ship its license with them.
 if(APPLE)
