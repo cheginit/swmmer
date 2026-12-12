@@ -85,40 +85,44 @@ class LinkAttr(IntEnum):
     DEPTH = 1  # flow depth (ft or m)
     VELOCITY = 2  # flow velocity (ft/s or m/s)
     VOLUME = 3  # stored volume (ft3 or m3)
-    CAPACITY = 4  # fraction of conduit filled (-)
+    CAPACITY = 4  # filled fraction of a conduit's area; the setting of other links
 
 
 class SubcatchAttr(IntEnum):
     """Subcatchment result attributes (``SMO_subcatchAttribute``)."""
 
-    RAINFALL = 0
-    SNOW_DEPTH = 1
-    EVAP_LOSS = 2
-    INFIL_LOSS = 3
+    RAINFALL = 0  # in/hr or mm/hr
+    SNOW_DEPTH = 1  # in or mm
+    EVAP_LOSS = 2  # in/day or mm/day
+    INFIL_LOSS = 3  # in/hr or mm/hr
     RUNOFF = 4  # runoff flow (flow units)
-    GW_OUTFLOW = 5
-    GW_ELEV = 6
-    SOIL_MOISTURE = 7
+    GW_OUTFLOW = 5  # flow units
+    GW_ELEV = 6  # ft or m
+    SOIL_MOISTURE = 7  # fraction
 
 
 class SystemAttr(IntEnum):
-    """System-wide result attributes (``SMO_systemAttribute``)."""
+    """System-wide result attributes (``SMO_systemAttribute``).
 
-    AIR_TEMP = 0
-    RAINFALL = 1
-    SNOW_DEPTH = 2
-    EVAP_INFIL_LOSS = 3
-    RUNOFF = 4
-    DRY_WEATHER_INFLOW = 5
-    GROUNDWATER_INFLOW = 6
-    RDII_INFLOW = 7
-    DIRECT_INFLOW = 8
-    TOTAL_LATERAL_INFLOW = 9
+    Rainfall, snow depth, infiltration, and evaporation are averages over the area of
+    all subcatchments.
+    """
+
+    AIR_TEMP = 0  # deg F or deg C
+    RAINFALL = 1  # in/hr or mm/hr
+    SNOW_DEPTH = 2  # in or mm
+    EVAP_INFIL_LOSS = 3  # infiltration alone, in/hr or mm/hr
+    RUNOFF = 4  # flow units
+    DRY_WEATHER_INFLOW = 5  # flow units
+    GROUNDWATER_INFLOW = 6  # flow units
+    RDII_INFLOW = 7  # flow units
+    DIRECT_INFLOW = 8  # flow units
+    TOTAL_LATERAL_INFLOW = 9  # flow units
     FLOODING = 10  # total flooding across all nodes (flow units)
-    OUTFALL_FLOW = 11  # total flow leaving via outfalls (flow units)
+    OUTFALL_FLOW = 11  # flow leaving through outfalls and negative inflows (flow units)
     STORAGE = 12  # total stored volume (ft3 or m3)
-    EVAP_RATE = 13
-    POTENTIAL_EVAP_RATE = 14
+    EVAP_RATE = 13  # in/day or mm/day
+    POTENTIAL_EVAP_RATE = 14  # in/day or mm/day
 
 
 # SMO_elementType
@@ -1102,7 +1106,7 @@ class SWMMResults:
         Returns
         -------
         NDArray[np.float32]
-            Stored volume per reporting period (flow-unit volume units).
+            Stored volume per reporting period, in ft3 or m3 whatever the flow units.
 
         """
         return self.node_series(node, NodeAttr.VOLUME)
