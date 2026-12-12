@@ -294,7 +294,7 @@ def build_nrcs_hyetograph(
     total = float(incr.sum())
     if not np.isclose(total, depth_unit, rtol=1e-9, atol=1e-9):
         msg = f"hyetograph depth {total} != target {depth_unit}; distribution is non-conserving"
-        raise AssertionError(msg)
+        raise RuntimeError(msg)
 
     # One row per interval start, plus a trailing zero at the storm end.
     times = [start_dt + timedelta(minutes=dt_min * i) for i in range(n + 1)]
