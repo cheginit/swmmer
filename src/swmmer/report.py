@@ -31,14 +31,22 @@ if TYPE_CHECKING:
 _RULE = re.compile(rb"^\s*-{3,}\s*$")
 _STARS = re.compile(rb"^\s*\*{3,}\s*$")
 _TOKENS = re.compile(rb"\S+")
+# Two fixed-width numbers that fill their fields, such as 9000.00120000.00.
+_MERGED = re.compile(rb"(-?\d+\.\d{2})(-?\d+\.\d{2})|(-?\d+\.\d{3})(-?\d+\.\d{3})")
 _ERROR_LINE = re.compile(rb"^\s*Continuity Error \(%\) \.+((?:\s+-?\d+\.\d+)+)\s*$")
 
 
 def _cell_value(cell: str) -> float:
-    """Parse a report cell: a number, or ``hr:min`` as hours."""
+    """Parse a report cell: a number, or ``hr:min`` as hours.
+
+    A balance error SWMM gives as a volume (``0.000 ltr``) and a velocity it caps
+    (``>50.00``) are NaN.
+    """
     if ":" in cell:
         hours, minutes = cell.split(":")
         return int(hours) + int(minutes) / 60
+    if cell.startswith(">") or cell.endswith((" ltr", " gal")):
+        return np.nan
     return float(cell)
 
 
@@ -113,11 +121,39 @@ def _continuity_errors(lines: list[bytes], start: int) -> list[float] | None:
     return None
 
 
+def _tokens(line: bytes) -> list[tuple[int, int, bytes]]:
+    """Split a row into ``(start, end, text)`` cells.
+
+    Numbers that run together are split, and the unit SWMM prints at the end of a row
+    after a node's balance error, when it gives the error as a volume, stays with its
+    number.  The first cell, the element name, stays whole.
+    """
+    raw = list(_TOKENS.finditer(line))
+    found: list[tuple[int, int, bytes]] = []
+    for k, m in enumerate(raw):
+        text = m.group()
+        if k and (merged := _MERGED.fullmatch(text)):
+            first, second = (part for part in merged.groups() if part is not None)
+            middle = m.start() + len(first)
+            found += [(m.start(), middle, first), (middle, m.end(), second)]
+        elif (
+            k == len(raw) - 1
+            and text in {b"ltr", b"gal"}
+            and len(found) > 1
+            and found[-1][2][-1:].isdigit()
+        ):
+            start, end, number = found.pop()
+            found.append((start, end, number + b" " + text))
+        else:
+            found.append((m.start(), m.end(), text))
+    return found
+
+
 def _ends(line: bytes, field: int) -> list[int]:
     """Return where each cell of ``line`` ends, as if its name fitted its field."""
-    found = list(_TOKENS.finditer(line))
-    shift = max(0, found[0].end() + 1 - field) if found and field else 0
-    return [m.end() - (shift if k else 0) for k, m in enumerate(found)]
+    found = _tokens(line)
+    shift = max(0, found[0][1] + 1 - field) if found and field else 0
+    return [end - (shift if k else 0) for k, (_, end, _) in enumerate(found)]
 
 
 def _cells(line: bytes, ends: list[int], field: int) -> list[str | None]:
@@ -127,18 +163,18 @@ def _cells(line: bytes, ends: list[int], field: int) -> list[str | None]:
     not apply, so a short row's cells end where the fullest row's do; the name
     stays first.
     """
-    found = list(_TOKENS.finditer(line))
+    found = _tokens(line)
     if len(found) >= len(ends):
-        return [decode_name(m.group()) for m in found]
+        return [decode_name(text) for _, _, text in found]
     cells: list[str | None] = [None] * len(ends)
-    cells[0] = decode_name(found[0].group())
+    cells[0] = decode_name(found[0][2])
     row_ends = _ends(line, field)
     free = list(range(1, len(ends)))
-    for i, m in enumerate(found[1:], start=1):
+    for i, (_, _, text) in enumerate(found[1:], start=1):
         # Leave a column for every cell still to place.
         still = len(found) - 1 - i
         column = min(free[: len(free) - still], key=lambda k: abs(ends[k] - row_ends[i]))
-        cells[column] = decode_name(m.group())
+        cells[column] = decode_name(text)
         free = [k for k in free if k > column]
     return cells
 
@@ -175,10 +211,10 @@ def _read_table(lines: list[bytes], start: int) -> tuple[ReportTable, int] | Non
     # Where cells start after a name that fits its field; a longer name pushes its
     # row right by as much as it overruns.
     field = min(
-        (found[1].start() for line in lines_in if len(found := list(_TOKENS.finditer(line))) > 1),
+        (found[1][0] for line in lines_in if len(found := _tokens(line)) > 1),
         default=0,
     )
-    full = max(lines_in, key=lambda line: len(line.split()), default=b"")
+    full = max(lines_in, key=lambda line: len(_tokens(line)), default=b"")
     ends = _ends(full, field)
     below_rule = False
     for line in body:

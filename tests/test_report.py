@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from swmmer import SWMMInputGenerator, SWMMOptions, SWMMResults, read_report, run_swmm
@@ -146,3 +147,49 @@ def test_a_long_name_keeps_its_row_in_columns(tmp_path):
     assert weir[0] == "WEIR"
     assert weir[4] is None
     assert weir[6] is not None
+
+
+def test_a_balance_error_given_as_a_volume_stays_in_its_column(tmp_path):
+    # J2 receives nothing, so SWMM prints its balance error in liters.
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000", end_time="06:00:00"),
+        raingages={"R": {"interval": "0:15", "source": "TIMESERIES", "timeseries": "TS"}},
+        timeseries={"TS": {"times": ["0:00", "1:00", "2:00"], "values": [20, 20, 0]}},
+        subcatchments={
+            "S": {"raingage": "R", "outlet": "J1", "area": 1, "perc_imperv": 50, "width": 100}
+            | {"perc_slope": 1}
+        },
+        junctions={"J1": {"invert_elev": 10, "max_depth": 3}, "J2": {"invert_elev": 10.5}},
+        outfalls={"O": {"invert_elev": 9}},
+        conduits={
+            "C1": {"inlet_node": "J1", "outlet_node": "O", "length": 100},
+            "C2": {"inlet_node": "J2", "outlet_node": "J1", "length": 50},
+        },
+        xsections={"C1": {"geom1": 0.5}, "C2": {"geom1": 0.3}},
+    )
+    rpt, _ = run_swmm(gen.generate(tmp_path / "dead.inp"))
+    table = read_report(rpt).tables["Node Inflow Summary"]
+    live, dead = (table.rows[table.names.index(n)] for n in ("J1", "J2"))
+    assert len(dead) == len(live)
+    assert dead[-1] == "0.000 ltr"
+    errors = table.column(len(live) - 1)
+    assert np.isnan(errors[table.names.index("J2")])
+    assert np.isfinite(errors[table.names.index("J1")])
+
+
+def test_numbers_that_fill_their_fields_split():
+    from swmmer.report import _tokens
+
+    row = b"  J1                   JUNCTION   9000.00120000.00     0  01:15"
+    assert [text for *_, text in _tokens(row)] == [
+        b"J1",
+        b"JUNCTION",
+        b"9000.00",
+        b"120000.00",
+        b"0",
+        b"01:15",
+    ]
+    assert _tokens(b"  1.002.00             JUNCTION   1.00")[0][2] == b"1.002.00"
+    # A rain gage named gal, in the middle of a Subcatchment Summary row.
+    gage = [text for *_, text in _tokens(b"  S1   1.00   100.00   50.00   1.0000   gal   J1")]
+    assert gage[-2:] == [b"gal", b"J1"]
