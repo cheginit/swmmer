@@ -25,6 +25,9 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project ad
 
 ### Fixed
 
+- Fix engine MASS external inflows from `[INFLOWS]`, which were 28.317 times too small
+    by @cheginit in
+    [cheginit/Stormwater-Management-Model#3](https://github.com/cheginit/Stormwater-Management-Model/pull/3)
 - Fix engine routing of adverse conduits, weir dividers in flow units other than CFS and
     CMS, tidal outfalls, overflow at flood onset, EXTRAN outlets draining surcharged
     storage, and the variable step of full SLOT conduits, and keep the last second of a
