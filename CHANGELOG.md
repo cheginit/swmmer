@@ -4,6 +4,101 @@ All notable changes to this project will be documented in this file. The format 
 on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-12
+
+### Added
+
+- Read potential evaporation from SWMM 5.2 result files by @cheginit
+- Read an INP file into SWMMInputGenerator by @cheginit
+- Read continuity errors, summary tables, and warnings from SWMM reports by @cheginit
+- Read pollutant results by pollutant name by @cheginit
+- Write [TRANSECTS] for IRREGULAR cross-sections by @cheginit
+- Write SWMM sections the generator does not model from text by @cheginit
+
+### Changed
+
+- Build the bundled engine from the
+    [cheginit fork](https://github.com/cheginit/Stormwater-Management-Model) of pyswmm's
+    SWMM 5.2.4 engine, whose fixes below change results for models that use those
+    features by @cheginit
+- Raise RuntimeError for a hyetograph that loses depth by @cheginit
+
+### Fixed
+
+- Fix engine routing of adverse conduits, weir dividers in flow units other than CFS and
+    CMS, tidal outfalls, overflow at flood onset, EXTRAN outlets draining surcharged
+    storage, and the variable step of full SLOT conduits, and keep the last second of a
+    run by @cheginit in
+    [cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)
+- Fix engine storage volume below a curve's first depth and above a one-entry curve,
+    exfiltration bank area above the peak depth, and conduit seepage per barrel by
+    @cheginit in
+    [cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)
+- Fix engine full-section geometry of RECT_ROUND bottoms and force mains, and the slope
+    factor of mitered culvert inlets by @cheginit in
+    [cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)
+- Fix engine CN recovery while water ponds, pollutant mass in ponded water that dries
+    out or evaporates, and system runoff of chained subcatchments by @cheginit in
+    [cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)
+- Skip outfalls and show object 0 in the engine report's stability tables by @cheginit
+    in
+    [cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)
+- Fix engine exfiltration areas of analytical and paraboloid storage and the area past a
+    shrinking storage curve's last point by @cheginit in
+    [cheginit/Stormwater-Management-Model#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1)
+- Read every engine transect when [TRANSECTS] ends the file, is split, or is followed by
+    an empty one, and keep the channel roughness for a later NC line of zeros by
+    @cheginit in
+    [cheginit/Stormwater-Management-Model#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1)
+- Draw standard arch and ellipse sizes at their heights in profiles by @cheginit
+- Accept storm durations that are not whole hours by @cheginit
+- Read volume balance errors and run-together numbers in SWMM reports by @cheginit
+- Keep a regulator's flap gate when its losses row leaves it out by @cheginit
+- Refuse rain units on a timeseries rain gage by @cheginit
+- Nest NRCS storms shorter than a day in the 24-hour curve (**breaking**) by @cheginit
+- Refuse rain file times that have seconds by @cheginit
+- Run from_rain_data a day past the end of the rain (**breaking**) by @cheginit
+- Require conduit length and groundwater surface elevation by @cheginit
+- Require the outlet coefficient (**breaking**) by @cheginit
+- Require a cross-section for every conduit, orifice, and weir (**breaking**) by
+    @cheginit
+- Name the storage SurDepth column surcharge_depth (**breaking**) by @cheginit
+- Require storage depth and area (**breaking**) by @cheginit
+- Require subcatchment area, imperviousness, width, and slope (**breaking**) by
+    @cheginit
+- Default NRCS design storms to Type II (**breaking**) by @cheginit
+- Default rain gage format to INTENSITY (**breaking**) by @cheginit
+- Default weir and orifice flap gates to NO, as SWMM does (**breaking**) by @cheginit
+- Draw each profile pipe at its end inverts by @cheginit
+- Color every node type on the one scale of the node colorbar by @cheginit
+- Drop inline comments and keep repeated sections in read_inp by @cheginit
+- Accept NORMAL_FLOW_LIMITED NONE, which SWMM 5.2 reads by @cheginit
+- Convert the default storage coefficient by its exponent in US models by @cheginit
+- Write the rain file path from raingage_props as an absolute path (**breaking**) by
+    @cheginit
+- Keep cached result names and times safe from a caller's changes by @cheginit
+- Serialize libswmm-output calls on one SWMMResults by @cheginit
+- Split REPORT element lists into lines SWMM reads whole by @cheginit
+- Raise for an outfall with both a tide gate and a route-to subcatchment by @cheginit
+- Write a pollutant inflow without a type as a concentration by @cheginit
+- Default conduit offsets to 0, as SWMM does (**breaking**) by @cheginit
+- Raise for a None, NaN, or infinite value in an INP row by @cheginit
+- Write [REPORT] last so a transect never ends the file by @cheginit in
+    [#9](https://github.com/cheginit/swmmer/pull/9)
+- Read hyphenated timeseries dates and options in any case by @cheginit
+- Refuse INP files the generator would write back differently by @cheginit
+- Read omitted flap gates and a lone storage seepage value as SWMM does by @cheginit
+- Keep blank report cells in their columns and skip closing notes by @cheginit
+- Update the SWMM engine for storage depths under SI flow units by @cheginit in
+    [#8](https://github.com/cheginit/swmmer/pull/8)
+- Read INP geometry names the way the results reader does by @cheginit in
+    [#5](https://github.com/cheginit/swmmer/pull/5)
+- Write MIN_SLOPE in percent so the default floor is 0.001 m/m (**breaking**) by
+    @cheginit
+- Read element names that are not UTF-8 by @cheginit
+- Write INP numbers with ten significant digits by @cheginit in
+    [#4](https://github.com/cheginit/swmmer/pull/4)
+
 ## [0.2.0] - 2026-12-01
 
 ### Added
@@ -103,3 +198,4 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project ad
 [0.1.1]: https://github.com/cheginit/swmmer/compare/v0.1.0...v0.1.1
 [0.1.2]: https://github.com/cheginit/swmmer/compare/v0.1.1...v0.1.2
 [0.2.0]: https://github.com/cheginit/swmmer/compare/v0.1.2...v0.2.0
+[0.3.0]: https://github.com/cheginit/swmmer/compare/v0.2.0...v0.3.0
