@@ -43,7 +43,12 @@ pip install swmmer
 
 The SWMM engine (`runswmm` and `libswmm-output`) is compiled from source and bundled
 inside the wheel, so `pip install swmmer` is self-contained on Linux, macOS, and
-Windows.
+Windows. Its source is the
+[cheginit fork](https://github.com/cheginit/Stormwater-Management-Model) of pyswmm's
+SWMM 5.2.4 engine, which carries storage, routing, geometry, and mass balance fixes that
+no upstream release has yet. Models that use those features can give results that differ
+from other SWMM 5.2.4 builds; the
+[changelog](https://github.com/cheginit/swmmer/blob/main/CHANGELOG.md) lists each fix.
 
 Optional extras:
 
