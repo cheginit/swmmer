@@ -676,9 +676,13 @@ class StorageDefaults:
 
 @dataclass
 class ConduitDefaults:
-    """Default values for conduit links."""
+    """Default values for conduit links.
 
-    length: float = 0.0
+    ``length``, in m (ft for US flow units), has no default; SWMM rejects a conduit
+    whose length is 0.
+    """
+
+    length: float | None = None
     roughness: float = 0.01
     # SWMM's default: any positive offset is a drop, which SWMM routes as free fall.
     in_offset: float = 0.0  # m
@@ -717,6 +721,7 @@ class ConduitDefaults:
             "InitFlow": overrides.get("InitFlow", overrides.get("init_flow", self.init_flow)),
             "MaxFlow": overrides.get("MaxFlow", overrides.get("max_flow", self.max_flow)),
         }
+        _require("conduit", name, data, "Length")
         w = self._widths
         return (
             f"{name:<{w[0]}} {inlet:<{w[1]}} {outlet:<{w[2]}} "
@@ -1802,11 +1807,15 @@ class AquiferDefaults:
 
 @dataclass
 class GroundwaterDefaults:
-    """Default values for groundwater flow."""
+    """Default values for groundwater flow.
+
+    ``esurf``, the ground surface elevation in m (ft for US flow units), has no
+    default; SWMM rejects a water table above it.
+    """
 
     aquifer: str = ""
     node: str = ""
-    esurf: float = 0.0
+    esurf: float | None = None
     a1: float = 0.0
     b1: float = 0.0
     a2: float = 0.0
@@ -1860,6 +1869,7 @@ class GroundwaterDefaults:
             "Wgr": overrides.get("Wgr", overrides.get("wgr", self.wgr)),
             "Umc": overrides.get("Umc", overrides.get("umc", self.umc)),
         }
+        _require("groundwater", name, data, "Esurf")
         w = self._widths
         return (
             f"{name:<{w[0]}} {data['Aquifer']:<{w[1]}} {data['Node']:<{w[2]}} "

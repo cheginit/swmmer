@@ -113,7 +113,7 @@ def test_default_groundwater_row_runs_in_the_engine(tmp_path):
 
 
 def test_groundwater_columns_stay_aligned_when_a_middle_one_is_set():
-    row = GroundwaterDefaults().to_inp_row("S1", aquifer="AQ", node="J1", ebot=3)
+    row = GroundwaterDefaults().to_inp_row("S1", aquifer="AQ", node="J1", esurf=20, ebot=3)
     assert row.split()[10:] == ["*", "3", "*", "*"]
 
 
