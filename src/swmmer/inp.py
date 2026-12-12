@@ -393,23 +393,11 @@ class SWMMInputGenerator:
             for name, props in self.outlets.items()
         )
 
-    def _weir_xsection(self, link: str, weir_defaults: WeirDefaults) -> dict[str, Any]:
+    def _weir_shape(self, link: str) -> str:
         """Return the open shape SWMM requires for the weir type of ``link``."""
         w = self.weirs[link]
-        wtype = str(w.get("WeirType", w.get("weir_type", weir_defaults.weir_type))).upper()
-        h, width = weir_defaults.xsection_height, weir_defaults.xsection_width
-        if wtype == "V-NOTCH":
-            return {"shape": "TRIANGULAR", "geom1": h, "geom2": width}
-        if wtype == "TRAPEZOIDAL":
-            slope = weir_defaults.xsection_side_slope
-            return {
-                "shape": "TRAPEZOIDAL",
-                "geom1": h,
-                "geom2": width,
-                "geom3": slope,
-                "geom4": slope,
-            }
-        return {"shape": "RECT_OPEN", "geom1": h, "geom2": width}
+        wtype = str(w.get("WeirType", w.get("weir_type", WeirDefaults.weir_type))).upper()
+        return {"V-NOTCH": "TRIANGULAR", "TRAPEZOIDAL": "TRAPEZOIDAL"}.get(wtype, "RECT_OPEN")
 
     def _write_xsections(self, f: TextIO) -> None:
         """Write XSECTIONS section."""
@@ -417,15 +405,16 @@ class SWMMInputGenerator:
         all_links = dict.fromkeys([*self.conduits, *self.weirs, *self.orifices])
         if not all_links and not self.xsections:
             return
-        flow_units = self._get_options().flow_units
-        defaults = defaults_in_flow_units(XSectionDefaults, flow_units)
-        weir_defaults = defaults_in_flow_units(WeirDefaults, flow_units)
+        if missing := [link for link in all_links if link not in self.xsections]:
+            msg = f"links without an xsections entry: {missing}"
+            raise ValueError(msg)
+        defaults = XSectionDefaults()
         _write_section_header(f, "XSECTIONS", defaults.columns())
         for link in all_links:
-            props = self.xsections.get(link)
-            if not props and link in self.weirs:
-                props = self._weir_xsection(link, weir_defaults)
-            f.write(defaults.to_inp_row(link, **(props or {})) + "\n")
+            props = self.xsections[link]
+            if link in self.weirs and not {"Shape", "shape"} & set(props):
+                props = {"shape": self._weir_shape(link), **props}
+            f.write(defaults.to_inp_row(link, **props) + "\n")
 
     def _write_transects(self, f: TextIO) -> None:
         """Write TRANSECTS section."""

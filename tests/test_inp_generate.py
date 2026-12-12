@@ -30,7 +30,7 @@ def _full_generator() -> SWMMInputGenerator:
         orifices={"OR1": {}},
         weirs={"W1": {}},
         outlets={"OL1": {}},
-        xsections={"C1": {}},
+        xsections={"C1": {"geom1": 1.0}, "OR1": {"geom1": 0.5}, "W1": {"geom1": 1.0, "geom2": 1.0}},
         losses={"C1": {}},
         inflows={"J1": {}},
         dwf={"J1": {}},
@@ -122,6 +122,7 @@ def test_xsections_follow_link_insertion_order(tmp_path: Path):
         conduits=conduits,
         weirs=weirs,
         orifices=orifices,
+        xsections={name: {"geom1": 1.0, "geom2": 1.0} for name in [*conduits, *weirs, *orifices]},
     )
     block = gen.generate(tmp_path / "order.inp").read_text().split("[XSECTIONS]")[1].split("\n[")[0]
     rows = [
@@ -149,6 +150,7 @@ def _unit_model(
         options=options,
         subcatchments={"S1": _SUBCATCHMENT},
         weirs=sections.get("weirs", {"W1": {"inlet_node": "J1", "outlet_node": "O1"}}),
+        xsections={"W1": {"geom1": 1.0, "geom2": 1.0}},
         subareas=sections.get("subareas", {}),
     )
     text = gen.generate(tmp_path / "units.inp").read_text()
@@ -202,27 +204,24 @@ def test_explicit_unit_values_are_written_as_given(tmp_path: Path, flow_units):
 
 
 @pytest.mark.parametrize(
-    ("flow_units", "geom1", "offsets", "aquifer"),
+    ("flow_units", "offsets", "aquifer"),
     [
-        ("CFS", 3.28084, (0.0,) * 2, (0.1, 15.0, 14.0, 0.002, 10.0)),
-        ("LPS", 1.0, (0.0,) * 2, (2.54, 4.572, 4.2672, 0.0508, 3.048)),
+        ("CFS", (0.0,) * 2, (0.1, 15.0, 14.0, 0.002, 10.0)),
+        ("LPS", (0.0,) * 2, (2.54, 4.572, 4.2672, 0.0508, 3.048)),
     ],
 )
-def test_link_and_aquifer_defaults_follow_flow_units(
-    tmp_path: Path, flow_units, geom1, offsets, aquifer
-):
+def test_link_and_aquifer_defaults_follow_flow_units(tmp_path: Path, flow_units, offsets, aquifer):
     """SI-valued link placeholders and US-valued aquifer defaults match the model units."""
     gen = SWMMInputGenerator(
         options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000", flow_units=flow_units),
         junctions={"J1": {}},
         outfalls={"O1": {}},
         conduits={"C1": {"inlet_node": "J1", "outlet_node": "O1"}},
+        xsections={"C1": {"geom1": 0.5}},
         aquifers={"AQ": {}},
     )
     text = gen.generate(tmp_path / "placeholders.inp").read_text()
-    cond = _inp_rows(text, "CONDUITS")[0]
-    xs, aq = _inp_rows(text, "XSECTIONS")[0], _inp_rows(text, "AQUIFERS")[0]
-    assert float(xs[2]) == pytest.approx(geom1, rel=1e-5)
+    cond, aq = _inp_rows(text, "CONDUITS")[0], _inp_rows(text, "AQUIFERS")[0]
     assert (float(cond[5]), float(cond[6])) == pytest.approx(offsets, rel=1e-5)
     assert [float(aq[i]) for i in (4, 6, 8, 9, 11)] == pytest.approx(aquifer, rel=1e-5)
     assert float(cond[8]) == 0  # MaxFlow 0 is SWMM's no limit in any flow units
@@ -250,7 +249,6 @@ _DIMENSIONLESS = {
     "RaingageDefaults": {"scf"},
     "SubareaDefaults": {"n_imperv", "n_perv", "pct_zero"},
     "TransectDefaults": {"n_channel"},
-    "WeirDefaults": {"xsection_side_slope"},
     "XSectionDefaults": {"barrels"},
 }
 
@@ -643,3 +641,19 @@ def test_a_subcatchment_without_slope_raises():
 
     with pytest.raises(ValueError, match="subcatchment 'S' needs PercSlope"):
         SubcatchmentDefaults().to_inp_row("S", area=1, perc_imperv=0, width=100)
+
+
+def test_a_cross_section_needs_the_dimensions_of_its_shape():
+    from swmmer.defaults import XSectionDefaults
+
+    with pytest.raises(ValueError, match="cross-section 'C' needs Geom1"):
+        XSectionDefaults().to_inp_row("C")
+    with pytest.raises(ValueError, match="RECT_OPEN cross-section 'C' needs a positive Geom2"):
+        XSectionDefaults().to_inp_row("C", shape="RECT_OPEN", geom1=1)
+    with pytest.raises(ValueError, match="bottom width or a side slope"):
+        XSectionDefaults().to_inp_row("C", shape="TRAPEZOIDAL", geom1=1)
+    with pytest.raises(ValueError, match="CUSTOM cross-section 'C' needs its shape curve"):
+        XSectionDefaults().to_inp_row("C", shape="CUSTOM", geom1=1)
+    with pytest.raises(ValueError, match="needs Geom2"):
+        XSectionDefaults().to_inp_row("C", shape="RECT_OPEN", geom1=1, geom2=None)
+    assert XSectionDefaults().to_inp_row("C", geom1=0.5).split()[1:3] == ["CIRCULAR", "0.5"]

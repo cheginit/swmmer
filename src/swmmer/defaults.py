@@ -853,11 +853,6 @@ class WeirDefaults:
     # YES switches a submerged weir to the orifice equation; without it, a weir drowned by a
     # parallel orifice oscillates every step (SWMM Applications Manual 7.3).
     surcharge: YesNo = "YES"
-    # Opening written for a weir that has no explicit cross-section: RECT_OPEN,
-    # TRIANGULAR (V-NOTCH, width is the top width), or TRAPEZOIDAL by weir type.
-    xsection_height: float = 1.0  # m
-    xsection_width: float = 1.0  # m
-    xsection_side_slope: float = 1.0  # horizontal per vertical, both sides
 
     _columns: ClassVar[list[str]] = [
         "Name",
@@ -962,12 +957,32 @@ class OutletDefaults:
         )
 
 
+# Parameters each shape needs positive besides Geom1 (xsect.c xsect_setParams).
+_SHAPE_NEEDS: dict[str, tuple[str, ...]] = {
+    "FORCE_MAIN": ("Geom2",),
+    "RECT_CLOSED": ("Geom2",),
+    "RECT_OPEN": ("Geom2",),
+    "RECT_TRIANGULAR": ("Geom2", "Geom3"),
+    "RECT_ROUND": ("Geom2",),
+    "MODBASKETHANDLE": ("Geom2",),
+    "TRIANGULAR": ("Geom2",),
+    "PARABOLIC": ("Geom2",),
+    "POWER": ("Geom2", "Geom3"),
+}
+
+
 @dataclass
 class XSectionDefaults:
-    """Default values for cross-sections."""
+    """Default values for cross-sections.
+
+    ``geom1``, the full height or diameter in m (ft for US flow units), has no default,
+    and shapes with a width or a second parameter need a positive ``geom2`` (see
+    ``_SHAPE_NEEDS``).  An ARCH or ELLIPSE section with ``geom2`` 0 reads ``geom1`` as
+    one of SWMM's standard size codes.
+    """
 
     shape: XSectionShape = "CIRCULAR"
-    geom1: float = 1.0  # m
+    geom1: float | None = None
     geom2: float = 0.0
     geom3: float = 0.0
     geom4: float = 0.0
@@ -1003,6 +1018,19 @@ class XSectionDefaults:
             "Barrels": overrides.get("Barrels", overrides.get("barrels", self.barrels)),
             "Culvert": overrides.get("Culvert", overrides.get("culvert", self.culvert)),
         }
+        _require("cross-section", name, data, "Geom1", "Geom2", "Geom3", "Geom4")
+        shape = str(data["Shape"]).upper()
+        if shape == "CUSTOM" and not isinstance(data["Geom2"], str):
+            msg = f"CUSTOM cross-section {name!r} needs its shape curve name in geom2"
+            raise ValueError(msg)
+        if missing := [g for g in _SHAPE_NEEDS.get(shape, ()) if not float(data[g]) > 0]:
+            msg = f"{shape} cross-section {name!r} needs a positive {', '.join(missing)}"
+            raise ValueError(msg)
+        if shape == "TRAPEZOIDAL" and not any(
+            float(data[g]) > 0 for g in ("Geom2", "Geom3", "Geom4")
+        ):
+            msg = f"TRAPEZOIDAL cross-section {name!r} needs a bottom width or a side slope"
+            raise ValueError(msg)
         w = self._widths
         return (
             f"{name:<{w[0]}} {data['Shape']:<{w[1]}} {_format_value(data['Geom1']):<{w[2]}} "
@@ -1881,13 +1909,8 @@ _SI_TO_US: dict[type, dict[str, float]] = {
         "ebot": 1 / _FT,
         "egw": 1 / _FT,
     },
-    XSectionDefaults: {"geom1": 1 / _FT},
     ConduitDefaults: {"in_offset": 1 / _FT, "out_offset": 1 / _FT},
-    WeirDefaults: {
-        "disch_coeff": 1 / _FT**0.5,
-        "xsection_height": 1 / _FT,
-        "xsection_width": 1 / _FT,
-    },
+    WeirDefaults: {"disch_coeff": 1 / _FT**0.5},
 }
 
 
