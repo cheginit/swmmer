@@ -561,13 +561,11 @@ class StorageDefaults:
     ``constant + coefficient * depth**exponent``, in m2 (ft2 for US flow units), so give
     ``constant`` for a constant area; a TABULAR unit names its curve in ``coefficient``.
 
-    The field named ``ponded_area`` maps to SWMM's **SurDepth** column
-    (additional depth above ``MaxDepth`` where water can pond on the surface
-    before being lost to the flooding-loss term).  The optional trailing
-    Green-Ampt columns (``psi``, ``ksat``, ``imd``) describe exfiltration
-    through the storage bottom, used when a storage unit drains by percolation.
-    When ``ksat`` is positive, the row is
-    extended with their values.
+    ``surcharge_depth`` is SWMM's SurDepth: the depth above ``max_depth``, in m (ft),
+    that the unit can surcharge before it floods.  The optional trailing Green-Ampt
+    columns (``psi``, ``ksat``, ``imd``) describe exfiltration through the storage
+    bottom, used when a storage unit drains by percolation.  When ``ksat`` is positive,
+    the row is extended with their values.
     """
 
     invert_elev: float = 0.0
@@ -577,7 +575,7 @@ class StorageDefaults:
     coefficient: float | str = 0.0
     exponent: float = 0.0
     constant: float = 0.0
-    ponded_area: float = 0.0  # a depth: SWMM's SurDepth above MaxDepth
+    surcharge_depth: float = 0.0
     evap_frac: float = 0.0
     psi: float = 0.0  # Green-Ampt suction head (mm)
     ksat: float = 0.0  # Green-Ampt saturated conductivity (mm/hr)
@@ -630,9 +628,8 @@ class StorageDefaults:
             ),
             "Exponent": overrides.get("Exponent", overrides.get("exponent", self.exponent)),
             "Constant": overrides.get("Constant", overrides.get("constant", self.constant)),
-            "PondedArea": overrides.get(
-                "PondedArea",
-                overrides.get("SurDepth", overrides.get("ponded_area", self.ponded_area)),
+            "SurDepth": overrides.get(
+                "SurDepth", overrides.get("surcharge_depth", self.surcharge_depth)
             ),
             "EvapFrac": overrides.get("EvapFrac", overrides.get("evap_frac", self.evap_frac)),
             "Psi": overrides.get("Psi", overrides.get("psi", self.psi)),
@@ -659,7 +656,7 @@ class StorageDefaults:
             # TABULAR: CurveName replaces Coeff/Exp/Const
             return (
                 f"{common}{data['StorageCurve']:<{w[4]}} {data['Coefficient']:<{w[5]}} "
-                f"{_format_value(data['PondedArea']):<{w[8]}} "
+                f"{_format_value(data['SurDepth']):<{w[8]}} "
                 f"{_format_value(data['EvapFrac'])}{seepage_tail}"
             )
         _require("storage", name, data, "Coefficient", "Exponent", "Constant")
@@ -669,7 +666,7 @@ class StorageDefaults:
         return (
             f"{common}{data['StorageCurve']:<{w[4]}} {_format_value(data['Coefficient']):<{w[5]}} "
             f"{_format_value(data['Exponent']):<{w[6]}} {_format_value(data['Constant']):<{w[7]}} "
-            f"{_format_value(data['PondedArea']):<{w[8]}} "
+            f"{_format_value(data['SurDepth']):<{w[8]}} "
             f"{_format_value(data['EvapFrac'])}{seepage_tail}"
         )
 
