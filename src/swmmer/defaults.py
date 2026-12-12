@@ -840,7 +840,8 @@ class WeirDefaults:
 
     ``flap_gate`` defaults to "NO", as in SWMM.  A gate blocks reverse flow and adds a
     head loss to forward flow, so set "YES" only for a weir that has one.  SWMM ignores
-    the gate of a ROADWAY weir.
+    the gate of a ROADWAY weir.  A TRAPEZOIDAL weir's sloped sides pass flow only with a
+    positive ``end_coeff``, which SWMM sets to 0 when it is left out.
     """
 
     weir_type: WeirType = "TRANSVERSE"
@@ -902,11 +903,15 @@ class WeirDefaults:
 
 @dataclass
 class OutletDefaults:
-    """Default values for outlet links."""
+    """Default values for outlet links.
+
+    ``qcoeff`` has no default: it is the coefficient of a FUNCTIONAL outlet, whose flow
+    is ``qcoeff * head**qexpon``, or the rating curve name of a TABULAR one.
+    """
 
     outflow_height: float = 0.0
     outlet_type: str = "FUNCTIONAL/DEPTH"
-    qcoeff: float = 0.0
+    qcoeff: float | str | None = None
     qexpon: float = 1.0
     flap_gate: YesNo = "NO"
 
@@ -943,6 +948,7 @@ class OutletDefaults:
             "Qexpon": overrides.get("Qexpon", overrides.get("qexpon", self.qexpon)),
             "FlapGate": overrides.get("FlapGate", overrides.get("flap_gate", self.flap_gate)),
         }
+        _require("outlet", name, data, "Qcoeff")
         w = self._widths
         head = (
             f"{name:<{w[0]}} {inlet:<{w[1]}} {outlet:<{w[2]}} "
