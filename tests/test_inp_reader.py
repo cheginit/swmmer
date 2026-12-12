@@ -18,7 +18,6 @@ _ENGINE_MODELS = (
 # Models the reader refuses, with the reason, and one that needs another run's hot start.
 _REFUSED = {
     "link_constantinflow.inp": "has 11 values",
-    "node_constantinflow_constanteffluent.inp": "lists 'Tank' twice",
     "storage_exfil_si.inp": "the generator writes FUNCTIONAL or TABULAR",
 }
 _NOT_STANDALONE = {"Simulation3.inp"}
@@ -147,10 +146,23 @@ def test_two_names_that_decode_alike_raise(tmp_path):
         SWMMInputGenerator.from_inp(model)
 
 
-def test_a_repeated_name_raises(tmp_path):
-    model = _model(tmp_path, "[OUTFALLS]\nO1 1 FREE NO\nO1 2 FREE NO\n")
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[OUTFALLS]\nO1 1 FREE NO\nO1 2 FREE NO\n",
+        "[INFLOWS]\nJ TSS TS\nJ TSS TS2\n",
+    ],
+)
+def test_a_repeated_name_raises(tmp_path, text):
     with pytest.raises(ValueError, match="twice"):
-        SWMMInputGenerator.from_inp(model)
+        SWMMInputGenerator.from_inp(_model(tmp_path, text))
+
+
+def test_a_node_reads_one_inflow_per_constituent(tmp_path):
+    text = '[INFLOWS]\nJ FLOW "" FLOW 1.0 1.0 2.5\nJ TSS TS MASS 0.5\n'
+    gen = SWMMInputGenerator.from_inp(_model(tmp_path, text))
+    assert gen.inflows["J"]["FLOW"]["Baseline"] == 2.5
+    assert gen.inflows["J"]["TSS"] == {"TimeSeries": "TS", "Type": "MASS", "Mfactor": 0.5}
 
 
 def test_quoted_names_match_unquoted_ones(tmp_path):
@@ -188,7 +200,7 @@ def test_rows_the_generator_cannot_write_raise(tmp_path, text, match):
 
 def test_a_pollutant_inflow_without_a_type_is_a_concentration(tmp_path):
     gen = SWMMInputGenerator.from_inp(_model(tmp_path, "[INFLOWS]\nJ TSS TS\n"))
-    assert gen.inflows["J"]["Type"] == "CONCEN"
+    assert gen.inflows["J"]["TSS"]["Type"] == "CONCEN"
 
 
 def test_a_quoted_name_collides_like_an_unquoted_one(tmp_path):

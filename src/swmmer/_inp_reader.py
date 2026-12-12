@@ -72,7 +72,6 @@ _COLUMNS: dict[str, list[str]] = {
     ],
     "LOSSES": ["Inlet", "Outlet", "Average", "FlapGate$", "SeepageRate"],
     "INFLOWS": [
-        "Constituent$",
         "TimeSeries$",
         "Type$",
         "Mfactor",
@@ -238,13 +237,22 @@ def _infiltration(rows: list[_Row], method: str) -> dict[str, dict[str, Any]]:
     return _keyed("INFILTRATION", rows, _INFILTRATION_COLUMNS[method])
 
 
-def _inflows(rows: list[_Row]) -> dict[str, dict[str, Any]]:
-    out = _keyed("INFLOWS", rows, _COLUMNS["INFLOWS"])
-    for props in out.values():
+def _inflows(rows: list[_Row]) -> dict[str, dict[str, dict[str, Any]]]:
+    out: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
+    for row in rows:
+        if len(row) < 3:
+            msg = f"[INFLOWS] {row[0]!r} needs a constituent and a time series"
+            raise ValueError(msg)
+        node, constituent, *cells = row
+        if constituent in out[node]:
+            msg = f"[INFLOWS] lists {node!r} {constituent!r} twice; the generator keeps one row"
+            raise ValueError(msg)
+        props = _props("INFLOWS", f"{node} {constituent}", cells, _COLUMNS["INFLOWS"])
         # SWMM reads a pollutant inflow without a type as a concentration.
-        if str(props["Constituent"]).upper() != "FLOW":
+        if constituent.upper() != "FLOW":
             props.setdefault("Type", "CONCEN")
-    return out
+        out[node][constituent] = props
+    return dict(out)
 
 
 def _options(rows: list[_Row]) -> SWMMOptions:

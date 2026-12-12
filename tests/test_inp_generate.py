@@ -32,7 +32,7 @@ def _full_generator() -> SWMMInputGenerator:
         outlets={"OL1": {"qcoeff": 1.0}},
         xsections={"C1": {"geom1": 1.0}, "OR1": {"geom1": 0.5}, "W1": {"geom1": 1.0, "geom2": 1.0}},
         losses={"C1": {}},
-        inflows={"J1": {}},
+        inflows={"J1": {"FLOW": {}}},
         dwf={"J1": {}},
         pollutants={"TSS": {}},
         landuses={"L1": {}},
@@ -401,6 +401,17 @@ def test_unknown_key_in_a_handwritten_section_raises(
     )
     with pytest.raises(TypeError, match=f"{section} .*: unknown keys"):
         gen.generate(tmp_path / "typo.inp")
+
+
+@pytest.mark.parametrize("section", ["inflows"])
+def test_a_node_entry_without_constituent_keys_raises(tmp_path: Path, section: str):
+    gen = SWMMInputGenerator(
+        options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"),
+        junctions={"J1": {}},
+        **{section: {"J1": {"Constituent": "FLOW", "Baseline": 1.0}}},
+    )
+    with pytest.raises(TypeError, match="keyed by node, then constituent"):
+        gen.generate(tmp_path / "old.inp")
 
 
 @pytest.mark.parametrize("section", ["subareas", "infiltration", "xsections"])

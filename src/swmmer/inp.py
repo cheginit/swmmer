@@ -60,6 +60,18 @@ def _reject_unknown(section: str, name: str, props: dict[str, Any], known: set[s
         raise TypeError(msg)
 
 
+def _by_constituent(section: str, node: str, entries: Any) -> dict[str, dict[str, Any]]:
+    """Return a node's rows by constituent; raise for the one-row-per-node shape."""
+    if not isinstance(entries, dict) or not all(isinstance(v, dict) for v in entries.values()):
+        msg = f"{section} {node!r}: {section} is keyed by node, then constituent, one dict each"
+        raise TypeError(msg)
+    for constituent, props in entries.items():
+        if {"Constituent", "constituent"} & set(props):
+            msg = f"{section} {node!r} {constituent!r}: the key names the constituent"
+            raise TypeError(msg)
+    return entries
+
+
 def _ts_cell(value: Any) -> str:
     """Format a TIMESERIES date or time cell; datetimes become ``MM/DD/YYYY HH:MM:SS``."""
     if isinstance(value, datetime):
@@ -117,8 +129,8 @@ class SWMMInputGenerator:
     transects: dict[str, dict[str, Any]] = field(default_factory=dict)
     losses: dict[str, dict[str, Any]] = field(default_factory=dict)
 
-    # Inflows
-    inflows: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Inflows; inflows are keyed by node, then constituent (FLOW or a pollutant).
+    inflows: dict[str, dict[str, dict[str, Any]]] = field(default_factory=dict)
     dwf: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     # Curves and time series
@@ -450,9 +462,11 @@ class SWMMInputGenerator:
             return
         defaults = InflowDefaults()
         _write_section_header(f, "INFLOWS", defaults.columns())
-        f.writelines(
-            defaults.to_inp_row(node, **props) + "\n" for node, props in self.inflows.items()
-        )
+        for node, constituents in self.inflows.items():
+            f.writelines(
+                defaults.to_inp_row(node, Constituent=constituent, **props) + "\n"
+                for constituent, props in _by_constituent("inflows", node, constituents).items()
+            )
 
     def _write_dwf(self, f: TextIO) -> None:
         """Write DWF section."""
@@ -728,7 +742,7 @@ class SWMMInputGenerator:
             names = getattr(self, section.name)
             if section.name == "map_settings" or not isinstance(names, dict):
                 continue
-            if section.name in {"coverages", "loadings", "buildup", "washoff"}:
+            if section.name in {"coverages", "loadings", "buildup", "washoff", "inflows"}:
                 # Their inner keys refer to land uses or pollutants, so padding is harmless.
                 inner = (str(key).strip(" \t\n\r") for keys in names.values() for key in keys)
                 names = [*names, *inner]
