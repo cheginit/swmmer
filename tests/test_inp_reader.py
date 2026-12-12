@@ -185,6 +185,7 @@ def test_the_title_may_mix_encodings(tmp_path):
 def test_a_quoted_name_with_a_space_keeps_its_quotes(tmp_path):
     text = b"[OPTIONS]\nSTART_DATE 01/01/2000\nEND_DATE 01/02/2000\n"
     text += b'[DIVIDERS]\n"J A" 0 C CUTOFF 0\n[CONDUITS]\nC "J A" O 100 .01 0 0\n'
+    text += b"[XSECTIONS]\nC CIRCULAR 1\n"
     gen = SWMMInputGenerator.from_inp(_model(tmp_path, text))
     assert gen.conduits["C"]["InletNode"] == '"J A"'
     row = next(

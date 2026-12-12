@@ -172,30 +172,26 @@ def test_elevation_offsets_keep_caller_values(tmp_path):
     assert _conduit_row(text)[5:7] == ["1", "*"]
 
 
-def test_weir_without_xsection_runs_in_the_engine(tmp_path):
+def _section_row(text, section, name):
+    block = text.split(f"[{section}]")[1].split("\n[", maxsplit=1)[0]
+    return next(ln.split() for ln in block.splitlines() if ln.startswith(name))
+
+
+def test_weir_xsection_without_a_shape_takes_the_weir_type_shape(tmp_path):
     gen = _rain_free(
         conduits={},
-        xsections={},
+        xsections={"W1": {"geom1": 1.0, "geom2": 1.0}},
         weirs={"W1": {"inlet_node": "J1", "outlet_node": "O1"}},
     )
     run_model(gen, tmp_path)
+    text = gen.generate(tmp_path / "model.inp").read_text()
+    assert _section_row(text, "XSECTIONS", "W1")[1] == "RECT_OPEN"
 
 
-def test_default_weir_xsection_is_converted_for_us_models(tmp_path):
-    def xsection_row(units):
-        gen = _rain_free(
-            options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000", flow_units=units),
-            conduits={},
-            xsections={},
-            weirs={"W1": {"inlet_node": "J1", "outlet_node": "O1"}},
-        )
-        block = gen.generate(tmp_path / f"{units}.inp").read_text().split("[XSECTIONS]")[1]
-        return next(ln.split() for ln in block.splitlines() if ln.startswith("W1"))
-
-    assert xsection_row("LPS")[1:4] == ["RECT_OPEN", "1", "1"]
-    assert [float(v) for v in xsection_row("CFS")[2:4]] == pytest.approx(
-        [3.28084, 3.28084], rel=1e-4
-    )
+def test_a_link_without_a_cross_section_raises(tmp_path):
+    gen = _rain_free(xsections={})
+    with pytest.raises(ValueError, match=r"links without an xsections entry: \['C1'\]"):
+        gen.generate(tmp_path / "model.inp")
 
 
 def test_patterns_tags_dwf_and_map_sections_run_in_the_engine(tmp_path):
@@ -208,11 +204,6 @@ def test_patterns_tags_dwf_and_map_sections_run_in_the_engine(tmp_path):
         polygons={"S1": [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0)]},
     )
     run_model(gen, tmp_path)
-
-
-def _section_row(text, section, name):
-    block = text.split(f"[{section}]")[1].split("\n[", maxsplit=1)[0]
-    return next(ln.split() for ln in block.splitlines() if ln.startswith(name))
 
 
 @pytest.mark.parametrize(
@@ -233,7 +224,7 @@ def test_regulator_offsets_default_to_the_node_invert_in_elevation_mode(
         junctions={"J1": {"invert_elev": -5, "max_depth": 3}},
         outfalls={"O1": {"invert_elev": -5.5}},
         conduits={},
-        xsections={},
+        xsections={} if link == "outlets" else {"R1": {"geom1": 0.5, "geom2": 1.0}},
         **{link: {"R1": {"inlet_node": "J1", "outlet_node": "O1", **props}}},
     )
     rpt = run_model(gen, tmp_path)
@@ -248,7 +239,7 @@ def test_regulator_offsets_default_to_the_node_invert_in_elevation_mode(
         junctions={"J1": {"invert_elev": -5, "max_depth": 3}},
         outfalls={"O1": {"invert_elev": -5.5}},
         conduits={},
-        xsections={},
+        xsections={} if link == "outlets" else {"R1": {"geom1": 0.5, "geom2": 1.0}},
         **{link: {"R1": {"inlet_node": "J1", "outlet_node": "O1", given[link]: 2.0, **props}}},
     )
     text = gen.generate(tmp_path / "given.inp").read_text()
@@ -258,11 +249,11 @@ def test_regulator_offsets_default_to_the_node_invert_in_elevation_mode(
 @pytest.mark.parametrize(
     "weir_type", ["TRANSVERSE", "SIDEFLOW", "ROADWAY", "V-NOTCH", "TRAPEZOIDAL"]
 )
-@pytest.mark.parametrize("xsections", [{}, {"W1": {}}])
-def test_weir_of_every_type_without_xsection_runs_in_the_engine(tmp_path, weir_type, xsections):
+def test_weir_of_every_type_runs_in_the_engine(tmp_path, weir_type):
+    xsection = {"geom1": 1.0, "geom2": 1.0, "geom3": 1.0, "geom4": 1.0}
     gen = _rain_free(
         conduits={},
-        xsections=xsections,
+        xsections={"W1": xsection},
         weirs={"W1": {"inlet_node": "J1", "outlet_node": "O1", "weir_type": weir_type}},
     )
     run_model(gen, tmp_path)

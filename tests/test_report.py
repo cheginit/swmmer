@@ -107,7 +107,7 @@ def test_blank_cells_stay_in_their_columns(tmp_path):
         conduits={"C1": {"inlet_node": "J1", "outlet_node": "J2", "length": 100}},
         weirs={"W1": {"inlet_node": "J2", "outlet_node": "J3", "crest_height": 0.2}},
         orifices={"R1": {"inlet_node": "J3", "outlet_node": "O1"}},
-        xsections={"C1": {"geom1": 0.5}},
+        xsections={"C1": {"geom1": 0.5}, "W1": {"geom1": 0.5, "geom2": 1.0}, "R1": {"geom1": 0.3}},
     )
     rpt, _ = run_swmm(gen.generate(tmp_path / "mixed.inp"))
     report = read_report(rpt)
@@ -134,7 +134,11 @@ def test_a_long_name_keeps_its_row_in_columns(tmp_path):
             "C2": {"inlet_node": "J3", "outlet_node": "O1", "length": 100},
         },
         weirs={long_name: {"inlet_node": "J2", "outlet_node": "J3", "crest_height": 0.2}},
-        xsections={"C1": {"geom1": 0.5}, "C2": {"geom1": 0.5}},
+        xsections={
+            "C1": {"geom1": 0.5},
+            "C2": {"geom1": 0.5},
+            long_name: {"geom1": 0.5, "geom2": 1.0},
+        },
     )
     rpt, _ = run_swmm(gen.generate(tmp_path / "long.inp"))
     flows = read_report(rpt).tables["Link Flow Summary"]
