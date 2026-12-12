@@ -487,18 +487,14 @@ def _patterns(rows: list[_Row]) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _dwf(rows: list[_Row]) -> dict[str, dict[str, Any]]:
-    out: dict[str, dict[str, Any]] = {}
+def _dwf(rows: list[_Row]) -> dict[str, dict[str, dict[str, Any]]]:
+    out: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
     for node, constituent, baseline, *patterns in rows:
-        if node in out:
-            msg = f"[DWF] lists node {node!r} twice; the generator keeps one entry per node"
+        if constituent in out[node]:
+            msg = f"[DWF] lists {node!r} {constituent!r} twice; the generator keeps one row"
             raise ValueError(msg)
-        out[node] = {
-            "Constituent": constituent,
-            "Baseline": _value(baseline),
-            "Patterns": " ".join(patterns),
-        }
-    return out
+        out[node][constituent] = {"Baseline": _value(baseline), "Patterns": " ".join(patterns)}
+    return dict(out)
 
 
 def _nested(section: str, rows: list[_Row]) -> dict[str, dict[str, float]]:

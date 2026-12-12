@@ -151,6 +151,7 @@ def test_two_names_that_decode_alike_raise(tmp_path):
     [
         "[OUTFALLS]\nO1 1 FREE NO\nO1 2 FREE NO\n",
         "[INFLOWS]\nJ TSS TS\nJ TSS TS2\n",
+        "[DWF]\nJ FLOW 1\nJ FLOW 2\n",
     ],
 )
 def test_a_repeated_name_raises(tmp_path, text):
@@ -163,6 +164,14 @@ def test_a_node_reads_one_inflow_per_constituent(tmp_path):
     gen = SWMMInputGenerator.from_inp(_model(tmp_path, text))
     assert gen.inflows["J"]["FLOW"]["Baseline"] == 2.5
     assert gen.inflows["J"]["TSS"] == {"TimeSeries": "TS", "Type": "MASS", "Mfactor": 0.5}
+
+
+def test_a_node_reads_one_dwf_per_constituent(tmp_path):
+    gen = SWMMInputGenerator.from_inp(_model(tmp_path, "[DWF]\nJ FLOW 1.0 P1\nJ TSS 10\n"))
+    assert gen.dwf["J"] == {
+        "FLOW": {"Baseline": 1.0, "Patterns": "P1"},
+        "TSS": {"Baseline": 10.0, "Patterns": ""},
+    }
 
 
 def test_quoted_names_match_unquoted_ones(tmp_path):

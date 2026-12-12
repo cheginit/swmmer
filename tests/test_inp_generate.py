@@ -33,7 +33,7 @@ def _full_generator() -> SWMMInputGenerator:
         xsections={"C1": {"geom1": 1.0}, "OR1": {"geom1": 0.5}, "W1": {"geom1": 1.0, "geom2": 1.0}},
         losses={"C1": {}},
         inflows={"J1": {"FLOW": {}}},
-        dwf={"J1": {}},
+        dwf={"J1": {"FLOW": {}}},
         pollutants={"TSS": {}},
         landuses={"L1": {}},
         aquifers={"A1": {}},
@@ -383,7 +383,7 @@ def test_name_with_a_space_swmm_keeps_is_accepted(tmp_path: Path):
 @pytest.mark.parametrize(
     ("section", "entries"),
     [
-        ("dwf", {"J1": {"BaselineFlow": 42}}),
+        ("dwf", {"J1": {"FLOW": {"BaselineFlow": 42}}}),
         ("curves", {"C1": {"Type": "PUMP1", "X": [0], "Y-Values": [1]}}),
         ("timeseries", {"TS1": {"Times": ["00:00"], "Value": [1]}}),
         ("patterns", {"P1": {"Multiplier": [1.0]}}),
@@ -403,12 +403,15 @@ def test_unknown_key_in_a_handwritten_section_raises(
         gen.generate(tmp_path / "typo.inp")
 
 
-@pytest.mark.parametrize("section", ["inflows"])
-def test_a_node_entry_without_constituent_keys_raises(tmp_path: Path, section: str):
+@pytest.mark.parametrize("section", ["inflows", "dwf"])
+@pytest.mark.parametrize("entry", [{"Constituent": "FLOW", "Baseline": 1.0}, {}])
+def test_a_node_entry_without_constituent_keys_raises(
+    tmp_path: Path, section: str, entry: dict[str, object]
+):
     gen = SWMMInputGenerator(
         options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"),
         junctions={"J1": {}},
-        **{section: {"J1": {"Constituent": "FLOW", "Baseline": 1.0}}},
+        **{section: {"J1": entry}},
     )
     with pytest.raises(TypeError, match="keyed by node, then constituent"):
         gen.generate(tmp_path / "old.inp")
@@ -561,7 +564,7 @@ def test_failed_generate_keeps_the_existing_file(tmp_path: Path):
     gen = SWMMInputGenerator(
         options=SWMMOptions(start_date="01/01/2000", end_date="01/01/2000"),
         junctions={"J1": {}},
-        dwf={"J1": {"BaselineFlow": 1}},
+        dwf={"J1": {"FLOW": {"BaselineFlow": 1}}},
     )
     with pytest.raises(TypeError, match="unknown keys"):
         gen.generate(target)

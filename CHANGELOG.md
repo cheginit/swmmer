@@ -8,6 +8,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project ad
 
 ### Added
 
+- Read and write one [DWF] row per node and constituent (**breaking**) by @cheginit
 - Read and write one [INFLOWS] row per node and constituent (**breaking**) by @cheginit
 - Read potential evaporation from SWMM 5.2 result files by @cheginit
 - Read an INP file into SWMMInputGenerator by @cheginit

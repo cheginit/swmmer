@@ -196,7 +196,7 @@ def test_a_link_without_a_cross_section_raises(tmp_path):
 
 def test_patterns_tags_dwf_and_map_sections_run_in_the_engine(tmp_path):
     gen = _rain_free(
-        dwf={"J1": {"Baseline": 1.0, "Patterns": "P1"}},
+        dwf={"J1": {"FLOW": {"Baseline": 1.0, "Patterns": "P1"}}},
         patterns={"P1": {"Type": "HOURLY", "Multipliers": [1.0] * 24}},
         tags={"J1": {"ElementType": "Node", "Tag": "inlet"}},
         coordinates={"J1": {"x": 0.0, "y": 0.0}, "O1": {"x": 100.0, "y": 0.0}},
@@ -439,6 +439,14 @@ def test_a_node_takes_a_flow_and_a_mass_inflow_together(tmp_path):
         inflows={"J1": {"FLOW": {"Baseline": 0.5}, "P1": {"Type": "MASS", "Baseline": 0.5}}},
     )
     assert _node_concentration(gen, tmp_path) == pytest.approx(1.0, rel=1e-3)
+
+
+def test_a_node_takes_a_flow_and_a_pollutant_dwf_together(tmp_path):
+    gen = _rain_free(
+        pollutants={"P1": {}},
+        dwf={"J1": {"FLOW": {"Baseline": 0.5}, "P1": {"Baseline": 2.0}}},
+    )
+    assert _node_concentration(gen, tmp_path) == pytest.approx(2.0, rel=1e-3)
 
 
 def test_a_long_report_list_reaches_every_named_node(tmp_path):
