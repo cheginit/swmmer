@@ -254,7 +254,14 @@ def test_weir_of_every_type_runs_in_the_engine(tmp_path, weir_type):
     gen = _rain_free(
         conduits={},
         xsections={"W1": xsection},
-        weirs={"W1": {"inlet_node": "J1", "outlet_node": "O1", "weir_type": weir_type}},
+        weirs={
+            "W1": {
+                "inlet_node": "J1",
+                "outlet_node": "O1",
+                "weir_type": weir_type,
+                "end_coeff": 1.0,
+            }
+        },
     )
     run_model(gen, tmp_path)
 

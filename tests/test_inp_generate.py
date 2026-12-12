@@ -29,7 +29,7 @@ def _full_generator() -> SWMMInputGenerator:
         pumps={"P1": {}},
         orifices={"OR1": {}},
         weirs={"W1": {}},
-        outlets={"OL1": {}},
+        outlets={"OL1": {"qcoeff": 1.0}},
         xsections={"C1": {"geom1": 1.0}, "OR1": {"geom1": 0.5}, "W1": {"geom1": 1.0, "geom2": 1.0}},
         losses={"C1": {}},
         inflows={"J1": {}},
@@ -657,3 +657,13 @@ def test_a_cross_section_needs_the_dimensions_of_its_shape():
     with pytest.raises(ValueError, match="needs Geom2"):
         XSectionDefaults().to_inp_row("C", shape="RECT_OPEN", geom1=1, geom2=None)
     assert XSectionDefaults().to_inp_row("C", geom1=0.5).split()[1:3] == ["CIRCULAR", "0.5"]
+
+
+def test_an_outlet_needs_its_coefficient():
+    from swmmer.defaults import OutletDefaults, WeirDefaults
+
+    ends = {"inlet_node": "J", "outlet_node": "O"}
+    with pytest.raises(ValueError, match="outlet 'X' needs Qcoeff"):
+        OutletDefaults().to_inp_row("X", **ends)
+    # SWMM reads a TRAPEZOIDAL weir without EndCoeff as 0.
+    assert WeirDefaults().to_inp_row("W", weir_type="TRAPEZOIDAL", **ends).split()[8] == "0"
