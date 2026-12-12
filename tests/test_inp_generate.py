@@ -10,6 +10,8 @@ import pytest
 
 from swmmer import SWMMInputGenerator, SWMMOptions, plot
 
+_SUBCATCHMENT = {"area": 1.0, "perc_imperv": 50.0, "width": 100.0, "perc_slope": 1.0}
+
 
 def _full_generator() -> SWMMInputGenerator:
     """A generator with every simple section populated (empty props use defaults)."""
@@ -17,7 +19,7 @@ def _full_generator() -> SWMMInputGenerator:
         title="Coverage Model",
         options=SWMMOptions(start_date="01/01/2000", end_date="01/02/2000"),
         raingages={"RG1": {}},
-        subcatchments={"S1": {}},
+        subcatchments={"S1": _SUBCATCHMENT},
         subareas={"S1": {}},
         infiltration={"S1": {}},
         junctions={"J1": {}},
@@ -145,7 +147,7 @@ def _unit_model(
     )
     gen = SWMMInputGenerator(
         options=options,
-        subcatchments={"S1": {}},
+        subcatchments={"S1": _SUBCATCHMENT},
         weirs=sections.get("weirs", {"W1": {"inlet_node": "J1", "outlet_node": "O1"}}),
         subareas=sections.get("subareas", {}),
     )
@@ -624,3 +626,10 @@ def test_weirs_and_orifices_have_no_flap_gate_by_default():
     ends = {"inlet_node": "J", "outlet_node": "O"}
     assert OrificeDefaults().to_inp_row("R", **ends).split()[6] == "NO"
     assert WeirDefaults().to_inp_row("W", **ends).split()[6] == "NO"
+
+
+def test_a_subcatchment_without_slope_raises():
+    from swmmer.defaults import SubcatchmentDefaults
+
+    with pytest.raises(ValueError, match="subcatchment 'S' needs PercSlope"):
+        SubcatchmentDefaults().to_inp_row("S", area=1, perc_imperv=0, width=100)
