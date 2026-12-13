@@ -39,48 +39,39 @@ same binary output as pyswmm's solver for 31; `extran_6`, `Example_4`, and `rain
 change through fixes 5 and 19. Report text changes in 21 of the models, through fixes 1,
 5, 8, and 17.
 
-| #   | Fix                                      | Your model is affected if it has                                                              | PR  |
-| --- | ---------------------------------------- | --------------------------------------------------------------------------------------------- | --- |
-| 1   | Adverse conduits reversed twice          | dynamic wave and a conduit drawn uphill                                                       | #2  |
-| 2   | Weir divider flow units                  | a WEIR divider in flow units other than CFS or CMS, or with equal minimum and full weir flows | #2  |
-| 3   | Tidal outfall time                       | a TIDAL outfall                                                                               | #2  |
-| 4   | Run duration loses a second              | a duration that rounding puts just below a second                                             | #2  |
-| 5   | Overflow at flood onset                  | dynamic wave and nodes that flood                                                             | #2  |
-| 6   | Outlets in the surcharged head update    | EXTRAN surcharge and an outlet at a surcharged node                                           | #2  |
-| 7   | Variable step of full SLOT conduits      | SLOT surcharge, variable step, and full conduits                                              | #2  |
-| 8   | Stability tables in the report           | dynamic wave (report and node statistics only)                                                | #2  |
-| 9   | RECT_ROUND hydraulic radius              | RECT_ROUND conduits flowing in their rounded bottom                                           | #2  |
-| 10  | Force main full section factor           | FORCE_MAIN conduits                                                                           | #2  |
-| 11  | Mitered culvert slope term               | culvert codes 5, 37, or 46                                                                    | #2  |
-| 12  | Last transect at the end of the file     | `[TRANSECTS]` as the last section of the input                                                | #1  |
-| 13  | Transects finished twice                 | an empty `[TRANSECTS]` after the last transect                                                | #1  |
-| 14  | Split `[TRANSECTS]` sections             | transects split over more than one section                                                    | #1  |
-| 15  | Roughness after a meander factor         | an `NC` line with a zero channel value after a meandering transect                            | #1  |
-| 16  | Curve Number inter-event time            | CURVE_NUMBER infiltration and ponded water                                                    | #2  |
-| 17  | Dried-out pollutant mass                 | pollutants and nodes or links that dry out                                                    | #2  |
-| 18  | Pollutant in evaporating ponded water    | pollutants in rain or runon and surface evaporation                                           | #2  |
-| 19  | Chained subcatchment runoff              | runoff routed to another subcatchment or LID drains                                           | #2  |
-| 20  | Storage curve starting above zero depth  | a TABULAR storage curve whose first depth is above 0                                          | #2  |
-| 21  | One-entry storage curve                  | a TABULAR storage curve with one entry                                                        | #2  |
-| 22  | Area past a shrinking curve's last entry | a storage curve whose area falls at its end                                                   | #1  |
-| 23  | SI bottom area of analytical storage     | SI units, storage seepage, and an analytical shape                                            | #1  |
-| 24  | Paraboloid storage seepage               | PARABOLOID storage with seepage                                                               | #1  |
-| 25  | Exfiltration bank area above the peak    | storage seepage and a curve whose area falls                                                  | #2  |
-| 26  | Conduit losses with several barrels      | dynamic wave, several barrels, and conduit seepage or evaporation                             | #2  |
-| 27  | MASS inflows converted twice             | a MASS inflow in `[INFLOWS]`                                                                  | #3  |
-| 28  | Snowpack melt values start unset         | snow on a subcatchment with a zero-area snow surface                                          | #4  |
-| 29  | Models without links                     | nodes but no links                                                                            | #4  |
-| 30  | Surcharged storage without head response | EXTRAN surcharge and storage whose links give no head response, such as a flat outlet rating  | #4  |
-| 31  | Input directory buffer                   | a relative input path on a fortified Linux build, or an input path over 260 characters        | #4  |
-
-PR #1 is
-[cheginit/Stormwater-Management-Model#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1),
-PR #2 is
-[cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2),
-PR #3 is
-[cheginit/Stormwater-Management-Model#3](https://github.com/cheginit/Stormwater-Management-Model/pull/3),
-and PR #4 is
-[cheginit/Stormwater-Management-Model#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4).
+| #   | Fix                                      | Your model is affected if it has                                                              | PR                                                                   |
+| --- | ---------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 1   | Adverse conduits reversed twice          | dynamic wave and a conduit drawn uphill                                                       | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 2   | Weir divider flow units                  | a WEIR divider in flow units other than CFS or CMS, or with equal minimum and full weir flows | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 3   | Tidal outfall time                       | a TIDAL outfall                                                                               | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 4   | Run duration loses a second              | a duration that rounding puts just below a second                                             | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 5   | Overflow at flood onset                  | dynamic wave and nodes that flood                                                             | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 6   | Outlets in the surcharged head update    | EXTRAN surcharge and an outlet at a surcharged node                                           | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 7   | Variable step of full SLOT conduits      | SLOT surcharge, variable step, and full conduits                                              | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 8   | Stability tables in the report           | dynamic wave (report and node statistics only)                                                | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 9   | RECT_ROUND hydraulic radius              | RECT_ROUND conduits flowing in their rounded bottom                                           | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 10  | Force main full section factor           | FORCE_MAIN conduits                                                                           | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 11  | Mitered culvert slope term               | culvert codes 5, 37, or 46                                                                    | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 12  | Last transect at the end of the file     | `[TRANSECTS]` as the last section of the input                                                | [#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1) |
+| 13  | Transects finished twice                 | an empty `[TRANSECTS]` after the last transect                                                | [#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1) |
+| 14  | Split `[TRANSECTS]` sections             | transects split over more than one section                                                    | [#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1) |
+| 15  | Roughness after a meander factor         | an `NC` line with a zero channel value after a meandering transect                            | [#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1) |
+| 16  | Curve Number inter-event time            | CURVE_NUMBER infiltration and ponded water                                                    | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 17  | Dried-out pollutant mass                 | pollutants and nodes or links that dry out                                                    | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 18  | Pollutant in evaporating ponded water    | pollutants in rain or runon and surface evaporation                                           | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 19  | Chained subcatchment runoff              | runoff routed to another subcatchment or LID drains                                           | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 20  | Storage curve starting above zero depth  | a TABULAR storage curve whose first depth is above 0                                          | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 21  | One-entry storage curve                  | a TABULAR storage curve with one entry                                                        | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 22  | Area past a shrinking curve's last entry | a storage curve whose area falls at its end                                                   | [#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1) |
+| 23  | SI bottom area of analytical storage     | SI units, storage seepage, and an analytical shape                                            | [#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1) |
+| 24  | Paraboloid storage seepage               | PARABOLOID storage with seepage                                                               | [#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1) |
+| 25  | Exfiltration bank area above the peak    | storage seepage and a curve whose area falls                                                  | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 26  | Conduit losses with several barrels      | dynamic wave, several barrels, and conduit seepage or evaporation                             | [#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2) |
+| 27  | MASS inflows converted twice             | a MASS inflow in `[INFLOWS]`                                                                  | [#3](https://github.com/cheginit/Stormwater-Management-Model/pull/3) |
+| 28  | Snowpack melt values start unset         | snow on a subcatchment with a zero-area snow surface                                          | [#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4) |
+| 29  | Models without links                     | nodes but no links                                                                            | [#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4) |
+| 30  | Surcharged storage without head response | EXTRAN surcharge and storage whose links give no head response, such as a flat outlet rating  | [#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4) |
+| 31  | Input directory buffer                   | a relative input path on a fortified Linux build, or an input path over 260 characters        | [#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4) |
 
 ## Flow routing
 
