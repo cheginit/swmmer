@@ -57,6 +57,7 @@ if TYPE_CHECKING:
         find_engine,
         find_output_lib,
         run_swmm,
+        solver_version,
     )
     from swmmer.storms import Hyetograph, build_nrcs_hyetograph, duration_hours, write_rain_dat
 
@@ -115,6 +116,7 @@ _LAZY_IMPORTS: dict[str, tuple[str, str | None]] = {
     "find_engine": ("swmmer.run", "find_engine"),
     "find_output_lib": ("swmmer.run", "find_output_lib"),
     "run_swmm": ("swmmer.run", "run_swmm"),
+    "solver_version": ("swmmer.run", "solver_version"),
     # Design-storm hyetographs
     "Hyetograph": ("swmmer.storms", "Hyetograph"),
     "build_nrcs_hyetograph": ("swmmer.storms", "build_nrcs_hyetograph"),
@@ -169,6 +171,7 @@ __all__ = [
     "plot",
     "read_report",
     "run_swmm",
+    "solver_version",
     "storms",
     "write_rain_dat",
 ]

@@ -27,6 +27,7 @@ __lazy_modules__ = [
     "importlib",
     "numpy",
     "pathlib",
+    "re",
     "shutil",
     "subprocess",
     "swmmer._paths",
@@ -35,6 +36,7 @@ __lazy_modules__ = [
 
 import ctypes as ct
 import importlib
+import re
 import shutil
 import subprocess
 import threading
@@ -239,6 +241,34 @@ def _runswmm_cli() -> None:  # pyright: ignore[reportUnusedFunction]  # console-
         sys.exit("runswmm not found in the swmmer package (swmmer/_engine/bin)")
     proc = subprocess.run([str(engine), *sys.argv[1:]], check=False)  # noqa: S603
     sys.exit(proc.returncode)
+
+
+def solver_version() -> str:
+    """Return the version of the ``runswmm`` that :func:`find_engine` locates.
+
+    The bundled solver adds swmmer's version as build metadata, for example
+    ``5.2.4+swmmer.0.3.0``; EPA's and pyswmm's solvers report ``5.2.4`` alone.
+
+    Returns
+    -------
+    str
+        The solver's semantic version.
+
+    Raises
+    ------
+    RuntimeError
+        If ``runswmm --version`` prints no version.
+
+    """
+    engine = find_engine()
+    out = subprocess.run(  # noqa: S603
+        [str(engine), "--version"], capture_output=True, text=True, check=False
+    ).stdout
+    match = re.search(r"\bv(\S+) \(Build", out)
+    if match is None:
+        msg = f"{engine} --version printed no version: {out.strip()!r}"
+        raise RuntimeError(msg)
+    return match.group(1)
 
 
 def find_output_lib(engine: Path | None = None) -> Path:

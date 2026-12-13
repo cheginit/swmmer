@@ -20,6 +20,7 @@ from swmmer import (
     find_engine,
     run,
     run_swmm,
+    solver_version,
 )
 
 _EXAMPLE1 = Path(__file__).parent / "data" / "swmmer" / "test_example1.inp"
@@ -42,6 +43,10 @@ def bad_inp(tmp_path):
 def test_run_swmm_raises_on_model_error(bad_inp):
     with pytest.raises(RuntimeError, match="ERROR 205"):
         run_swmm(bad_inp)
+
+
+def test_solver_version_names_the_swmmer_build():
+    assert re.fullmatch(r"\d+\.\d+\.\d+\+swmmer\.[0-9A-Za-z.-]+", solver_version())
 
 
 def test_report_names_the_swmmer_build(good_inp):
