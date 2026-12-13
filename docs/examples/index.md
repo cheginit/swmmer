@@ -20,4 +20,8 @@ pixi r nb-run
     **Build a model and size a pond for a design storm**: write a model from scratch,
     drive it with NRCS Type II and III storms, and check the pond's attenuation.
 
+- [![Edit an existing model and compare scenarios](images/scenarios.png){ loading=lazy }](scenarios.md "Edit an existing model and compare scenarios")
+    **Edit an existing model and compare scenarios**: read an `.inp`, write it back
+    unchanged, and compare aged pipes, an upsized pipe, and more development.
+
 </div>
