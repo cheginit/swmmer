@@ -232,6 +232,7 @@ extra-input-globs = [
   "CMakeLists.txt",
   "extern/Stormwater-Management-Model/CMakeLists.txt",
   "extern/Stormwater-Management-Model/cmake/**",
+  "extern/Stormwater-Management-Model/extern/**",
   "extern/Stormwater-Management-Model/src/**",
   # Headers the engine's configure step copies into its source tree.
   "!extern/Stormwater-Management-Model/src/outfile/include/swmm_output_export.h",
