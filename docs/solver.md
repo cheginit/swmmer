@@ -1,14 +1,15 @@
 ---
-title: Engine changes
+title: SWMM solver fixes
 ---
 
-# Engine changes
+# SWMM solver fixes
 
-swmmer bundles a SWMM 5.2.4 engine built from the
+swmmer bundles a SWMM 5.2.4 solver built from the
 [cheginit fork](https://github.com/cheginit/Stormwater-Management-Model) of
-[pyswmm's engine](https://github.com/pyswmm/Stormwater-Management-Model). This page
-lists every change in the fork that can make a result differ from pyswmm's SWMM 5.2.4,
-so you know which models give different numbers and why.
+[Open Water Analytics' SWMM](https://github.com/pyswmm/Stormwater-Management-Model), the
+solver behind pyswmm ("pyswmm" below). This page lists every change in the fork that can
+make a result differ from pyswmm's SWMM 5.2.4, so you know which models give different
+numbers and why.
 
 Each fix comes with a regression test in the fork's `tests/solver` that fails without
 its fix and passes with it. An entry gives the defect, the relation the fix follows with
@@ -34,7 +35,7 @@ reports the defect, the entry links it.
 
 Each fix changes results only for models with the features in the third column. Across
 pyswmm's regression suite of 34 models (`swmm-nrtestsuite` v3.3.0), the fork gives the
-same binary output as pyswmm's engine for 31; `extran_6`, `Example_4`, and `rain_garden`
+same binary output as pyswmm's solver for 31; `extran_6`, `Example_4`, and `rain_garden`
 change through fixes 5 and 19. Report text changes in 21 of the models, through fixes 1,
 5, 8, and 17.
 
@@ -311,7 +312,7 @@ deep. The seepage area is 200 ft², so the loss must equal that of a 200 ft² pr
 
 **26. Conduit losses with several barrels** (`link.c`). Seepage over a step cannot
 exceed the water in the conduit, $q_L \le \bar A/\Delta t$ per unit length \[V2 Eq 7-6,
-7-7\], and the engine caps evaporation and seepage together. It computes the loss rate
+7-7\], and the solver caps evaporation and seepage together. It computes the loss rate
 for one barrel, but under dynamic wave it capped that rate with the volume of all
 barrels, so a barrel could lose more water than it held and its volume oscillated. The
 fork caps it with $V/(N\Delta t)$ for $N$ barrels. Test: two barrels with twice the
@@ -323,7 +324,7 @@ the same cap.
 ## External inflows
 
 **27. MASS inflows converted twice** (`inflow.c`). A MASS external inflow gives a load
-$W$ in the pollutant's mass units per second [UM], and the engine carries loads as
+$W$ in the pollutant's mass units per second [UM], and the solver carries loads as
 concentration times flow, (mass/L)(ft³/s), so the load is divided once by 28.317 L/ft³.
 pyswmm divided it in the `[INFLOWS]` reader and again in `inflow_validate`, which
 `inflow_setExtInflow` calls, so every MASS inflow read from an input file was 28.317

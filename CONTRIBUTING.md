@@ -71,16 +71,16 @@ chore: bump ruff to v0.15.5
 docs: add example notebook for elevation grid
 ```
 
-## Updating the SWMM Engine
+## Updating the SWMM Solver
 
-The engine source is the `extern/Stormwater-Management-Model` submodule. It tracks the
+The solver source is the `extern/Stormwater-Management-Model` submodule. It tracks the
 `develop` branch of the
 [cheginit fork](https://github.com/cheginit/Stormwater-Management-Model) of pyswmm's
-engine, where engine fixes merge before each goes upstream as its own pull request. A
+solver, where solver fixes merge before each goes upstream as its own pull request. A
 checkout whose submodule still fetches from pyswmm needs `git submodule sync` to reach
-the fork. A fork change that can alter results gets an entry in `docs/engine.md` with a
+the fork. A fork change that can alter results gets an entry in `docs/solver.md` with a
 link to its pull request. pixi caches the editable build by `pyproject.toml`, so after
-moving the submodule rebuild the engine:
+moving the submodule rebuild the solver:
 
 ```console
 git submodule sync

@@ -1,10 +1,10 @@
 [project]
 site_name = "swmmer"
-site_description = "A numpy-only toolkit for EPA SWMM file and engine I/O."
+site_description = "A numpy-only toolkit for EPA SWMM file and solver I/O."
 site_url = "https://cheginit.github.io/swmmer/"
 repo_url = "https://github.com/cheginit/swmmer"
 repo_name = "cheginit/swmmer"
-# MathJax renders the equations on the engine changes page.
+# MathJax renders the equations on the solver fixes page.
 extra_javascript = [
   "javascripts/mathjax.js",
   "https://unpkg.com/mathjax@3.2.2/es5/tex-mml-chtml.js",

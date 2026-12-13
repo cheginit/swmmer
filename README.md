@@ -1,11 +1,16 @@
-# SWMMer: lightweight SWMM I/O and engine runner
+# SWMMer: lightweight SWMM I/O and solver runner
 
-A `numpy`-only toolkit for EPA SWMM file and engine I/O.
+A `numpy`-only toolkit for EPA SWMM file and solver I/O.
 
-`swmmer` builds a SWMM `.inp`, runs the EPA SWMM engine (bundled inside the wheel, so no
+`swmmer` builds a SWMM `.inp`, runs the SWMM solver (bundled inside the wheel, so no
 external dependencies are needed), and reads the binary `.out` results directly through
 the EPA `libswmm-output` C library via `ctypes`. `numpy` is the only required
 dependency.
+
+The bundled SWMM solver is a fork of
+[Open Water Analytics' SWMM](https://github.com/pyswmm/Stormwater-Management-Model) with
+additional fixes; the [SWMM solver fixes](https://cheginit.github.io/swmmer/solver/)
+page lists them.
 
 The EPA SWMM Example 1 network and its system response, both produced with `swmmer`:
 
@@ -24,9 +29,9 @@ The EPA SWMM Example 1 network and its system response, both produced with `swmm
 - **Build design storms.** `build_nrcs_hyetograph` distributes a total depth into an
     NRCS (SCS) Type II or Type III hyetograph, and `write_rain_dat` writes the SWMM rain
     file.
-- **Run the engine.** `run_swmm` invokes the bundled `runswmm` executable (also exposed
-    as a `runswmm` command line tool). The engine is compiled into the wheel, so there
-    is nothing to install separately.
+- **Run the SWMM solver.** `run_swmm` invokes the bundled `runswmm` executable (also
+    exposed as a `runswmm` command line tool). The solver is compiled into the wheel, so
+    there is nothing to install separately.
 - **Read results.** `SWMMResults` reads the binary `.out` and returns NumPy arrays by
     element name and attribute (`NodeAttr`, `LinkAttr`, `SubcatchAttr`, `SystemAttr`, or
     a pollutant name), with optional `to_pandas` and `to_xarray` converters.
@@ -41,15 +46,9 @@ The EPA SWMM Example 1 network and its system response, both produced with `swmm
 pip install swmmer
 ```
 
-The SWMM engine (`runswmm` and `libswmm-output`) is compiled from source and bundled
+The SWMM solver (`runswmm` and `libswmm-output`) is compiled from source and bundled
 inside the wheel, so `pip install swmmer` is self-contained on Linux, macOS, and
-Windows. Its source is the
-[cheginit fork](https://github.com/cheginit/Stormwater-Management-Model) of pyswmm's
-SWMM 5.2.4 engine, which carries storage, routing, geometry, and mass balance fixes that
-no upstream release has yet. Models that use those features can give results that differ
-from pyswmm's SWMM 5.2.4; the
-[engine changes](https://cheginit.github.io/swmmer/engine/) page lists each fix and what
-it changes.
+Windows.
 
 Optional extras:
 
