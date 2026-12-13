@@ -121,4 +121,7 @@ data
 # but keep version-controlled test fixtures under tests/data/
 !tests/data/
 !tests/data/**
+# and the input models the example notebooks read
+!docs/examples/data/
+!docs/examples/data/**
 .nox
