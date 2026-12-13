@@ -995,14 +995,15 @@ class SWMMResults:
         self,
         fn: Callable[..., int],
         element_type: int,
-        count: int,
         name: str,
         period: int,
         what: str,
     ) -> NDArray[np.float32]:
         """Resolve ``name`` to its index and read all of its attributes at ``period``."""
         self._check_period(period)
-        index = self._name_index(element_type, count)
+        index = self._name_index(
+            element_type, getattr(self, ("n_subcatch", "n_node", "n_link")[element_type])
+        )
         if name not in index:
             kind = ("subcatchment", "node", "link")[element_type]
             msg = f"{kind} {name!r} not found in {self._path.name}"
@@ -1029,7 +1030,6 @@ class SWMMResults:
         return self._element_result(
             self._lib.SMO_getSubcatchResult,
             _SUBCATCH,
-            self.n_subcatch,
             name,
             period,
             "SMO_getSubcatchResult",
@@ -1053,7 +1053,7 @@ class SWMMResults:
 
         """
         return self._element_result(
-            self._lib.SMO_getNodeResult, _NODE, self.n_node, name, period, "SMO_getNodeResult"
+            self._lib.SMO_getNodeResult, _NODE, name, period, "SMO_getNodeResult"
         )
 
     def link_result(self, name: str, period: int) -> NDArray[np.float32]:
@@ -1074,7 +1074,7 @@ class SWMMResults:
 
         """
         return self._element_result(
-            self._lib.SMO_getLinkResult, _LINK, self.n_link, name, period, "SMO_getLinkResult"
+            self._lib.SMO_getLinkResult, _LINK, name, period, "SMO_getLinkResult"
         )
 
     def system_result(self, period: int) -> NDArray[np.float32]:
