@@ -157,11 +157,8 @@ if.platform-system = "win32"
 cmake.args = [ "-GNinja" ]
 
 [tool.pixi.dependencies]
-# Conda holds only the engine's build toolchain; every Python package comes from PyPI, so
-# no package installs from both.
-cmake = ">=3.23"
-ninja = ">=1.11"
-llvm-openmp = "*"
+# A conda package, so the engine compiles with conda-forge's compilers on every platform.
+swmmer = { path = "." }
 
 [tool.pixi.environments]
 dev = { features = [ "dev", "py315" ] }
@@ -220,27 +217,44 @@ html = { cmd = [ "coverage", "html" ], depends-on = [ "report" ] }
 [tool.pixi.feature.typecheck.tasks]
 typecheck = "pyright"
 
+[tool.pixi.package]
+name = "swmmer"
+# Required by pixi; the installed metadata takes its version from git.
+version = "0.0.0"
+
+[tool.pixi.package.build]
+backend = { name = "pixi-build-python", version = "*" }
+
+[tool.pixi.package.build.config]
+compilers = [ "c", "cxx" ]
+# A change to these rebuilds the engine on the next pixi run or install.
+extra-input-globs = [
+  "CMakeLists.txt",
+  "extern/Stormwater-Management-Model/CMakeLists.txt",
+  "extern/Stormwater-Management-Model/cmake/**",
+  "extern/Stormwater-Management-Model/src/**",
+  # Headers the engine's configure step copies into its source tree.
+  "!extern/Stormwater-Management-Model/src/outfile/include/swmm_output_export.h",
+  "!extern/Stormwater-Management-Model/src/solver/include/toolkit_export.h",
+  "!extern/Stormwater-Management-Model/src/solver/version.h",
+]
+# One CMake tree per Python, so a rebuild recompiles only the changed sources.
+extra-args = [ "-Cbuild-dir=.pixi/swmmer-build/{cache_tag}" ]
+
+[tool.pixi.package.build-dependencies]
+cmake = ">=3.23"
+ninja = ">=1.11"
+
+[tool.pixi.package.host-dependencies]
+# Listing python builds one package per Python in build-variants.
+python = "*"
+scikit-build-core = ">=1"
+setuptools-scm = "*"
+llvm-openmp = "*"
+
 [tool.pixi.pypi-dependencies]
-swmmer = { path = ".", editable = true }
-
-# One engine build tree per env, since CMake caches toolchain paths. $CONDA_PREFIX does not
-# expand on Windows.
-[tool.pixi.target.linux-64.activation.env]
-SKBUILD_BUILD_DIR = "$CONDA_PREFIX/swmmer-build"
-
-[tool.pixi.target.linux-64.dependencies]
-c-compiler = "*"
-cxx-compiler = "*"
-
-# macOS compiles with the Xcode tools, since conda's ld64 cannot read the macOS 27 SDK, and
-# links the env's llvm-openmp ahead of a Homebrew libomp.
-[tool.pixi.target.osx-arm64.activation.env]
-OpenMP_ROOT = "$CONDA_PREFIX"
-SKBUILD_BUILD_DIR = "$CONDA_PREFIX/swmmer-build"
-
-[tool.pixi.target.win-64.dependencies]
-c-compiler = "*"
-cxx-compiler = "*"
+# swmmer's conda package declares no dependencies, so every Python package comes from PyPI.
+numpy = ">=2"
 
 [tool.pixi.tasks]
 # Tags only a commit already on origin/main. An optional notes file becomes the tag message.
@@ -252,6 +266,10 @@ release = { cmd = "git fetch origin main && git merge-base --is-ancestor HEAD or
 [tool.pixi.workspace]
 channels = [ "conda-forge" ]
 platforms = [ "linux-64", "osx-arm64", "win-64" ]
+preview = [ "pixi-build" ]
+
+[tool.pixi.workspace.build-variants]
+python = [ "3.12", "3.15" ]
 
 [tool.cibuildwheel]
 # One interpreter builds each platform's py3-none wheel.
