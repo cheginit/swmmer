@@ -218,8 +218,7 @@ def find_engine() -> Path:
     if bundled is not None:
         return bundled
     exe = shutil.which("runswmm")
-    # swmmer's own console-script launcher is a text script; running it would call
-    # find_engine again, forever.
+    # On POSIX swmmer's own console-script launcher is a text script, never the engine.
     if exe is None or _is_script(Path(exe)):
         msg = "runswmm not found in the swmmer package (swmmer/_engine/bin) or on PATH"
         raise FileNotFoundError(msg)
@@ -234,7 +233,11 @@ def _runswmm_cli() -> None:  # pyright: ignore[reportUnusedFunction]  # console-
     """
     import sys
 
-    proc = subprocess.run([str(find_engine()), *sys.argv[1:]], check=False)  # noqa: S603
+    # Never a PATH lookup: on Windows it can find this script's own binary launcher.
+    engine = _bundled_engine()
+    if engine is None:
+        sys.exit("runswmm not found in the swmmer package (swmmer/_engine/bin)")
+    proc = subprocess.run([str(engine), *sys.argv[1:]], check=False)  # noqa: S603
     sys.exit(proc.returncode)
 
 
