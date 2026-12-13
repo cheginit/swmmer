@@ -7,7 +7,7 @@ requires = [
 
 [project]
 name = "swmmer"
-description = "A numpy-only toolkit for EPA SWMM file and engine I/O."
+description = "A numpy-only toolkit for EPA SWMM file and solver I/O."
 readme = "README.md"
 license = { text = "BSD-3-Clause" }
 authors = [ { name = "Taher Chegini", email = "cheginit@gmail.com" } ]
