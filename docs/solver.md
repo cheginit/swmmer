@@ -26,7 +26,7 @@ and tests.
     change that alters results ([storage depth solve](#storage-depth-solve)) and
     toolkit and build changes that do not.
 1. **The fork's `develop`**, which adds the 31 fixes below. swmmer 0.3.0 ships commit
-    [`47e2f48`](https://github.com/cheginit/Stormwater-Management-Model/commit/47e2f48).
+    [`4f1d9ce`](https://github.com/cheginit/Stormwater-Management-Model/commit/4f1d9ce).
 
 None of the fork's fixes is in a pyswmm or EPA release yet. Where an upstream issue
 reports the defect, the entry links it.
