@@ -24,4 +24,8 @@ pixi r nb-run
     **Edit an existing model and compare scenarios**: read an `.inp`, write it back
     unchanged, and compare aged pipes, an upsized pipe, and more development.
 
+- [![Water quality: washoff, dry weather flow, and point loads](images/water_quality.png){ loading=lazy }](water_quality.md "Water quality: washoff, dry weather flow, and point loads")
+    **Water quality**: pollutant washoff, a dry weather flow and a point load at one
+    node, pollutographs, and a mass balance check of the outfall loads.
+
 </div>
