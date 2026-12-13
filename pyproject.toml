@@ -118,7 +118,6 @@ sdist.include = [
   "/extern/Stormwater-Management-Model/LICENSE",
   "/extern/Stormwater-Management-Model/src/",
   "/LICENSE",
-  "/licenses/",
   "/pyproject.toml",
   "/README.md",
   "/src/swmmer/",
@@ -140,10 +139,11 @@ wheel.py-api = "py3"
 # Release wheels only; the pixi editable build keeps Ninja and find_package(OpenMP). Windows
 # keeps the default generator, since a pinned Visual Studio version breaks on runner updates.
 [[tool.scikit-build.overrides]]
-# Xcode lets the engine's openmp.cmake build libomp for macOS 11; brew's targets the runner's.
+# macOS wheels bundle an LLVM libomp built for macOS 11, which Homebrew's does not target.
+# Xcode lets the engine's openmp.cmake build it.
 if.env.CIBUILDWHEEL = true
 if.platform-system = "darwin"
-cmake.args = [ "-GXcode", "-DCMAKE_OSX_DEPLOYMENT_TARGET:STRING=11.0" ]
+cmake.args = [ "-GXcode", "-DCMAKE_OSX_DEPLOYMENT_TARGET:STRING=11.0", "-DBUILD_LIBOMP=ON" ]
 
 # conda's MSVC activation sets CMAKE_GENERATOR to Visual Studio with an x64 platform, which
 # Ninja rejects; a -G argument takes precedence and leaves that platform unused.
