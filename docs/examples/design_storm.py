@@ -37,6 +37,7 @@ import matplotlib.pyplot as plt
 
 import swmmer
 from swmmer import (
+    Hyetograph,
     NodeAttr,
     SWMMInputGenerator,
     SWMMOptions,
@@ -65,7 +66,7 @@ for kind, hyeto in storms.items():
     hours = [(t - hyeto.times[0]).total_seconds() / 3600 for t in hyeto.times]
     ax.step(hours, hyeto.intensity, where="post", label=f"Type {kind}")
 ax.set_xlabel("time (hours)")
-ax.set_ylabel(f"intensity ({hyeto.rain_units.lower()}/hr)")
+ax.set_ylabel(f"intensity ({storms['II'].rain_units.lower()}/hr)")
 ax.set_title("100 mm, 24-hour NRCS design storms", fontweight="bold")
 ax.legend()
 ax.grid(visible=True, alpha=0.3)
@@ -81,7 +82,7 @@ ax.grid(visible=True, alpha=0.3)
 
 
 # %%
-def build_model(hyeto, rain_file: Path) -> SWMMInputGenerator:
+def build_model(hyeto: Hyetograph, rain_file: Path) -> SWMMInputGenerator:
     """Build the drainage system driven by one design storm."""
     sub = {"raingage": "RG1", "perc_imperv": 60, "width": 200, "perc_slope": 2}
     return SWMMInputGenerator(

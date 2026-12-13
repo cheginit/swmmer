@@ -116,10 +116,10 @@ for name, (rpt, out) in runs.items():
     report = read_report(rpt)
     floods = report.tables.get("Node Flooding Summary")
     with SWMMResults(out) as res:
-        t = res.times_hours
-        hydrographs[name] = res.system_series(SystemAttr.OUTFALL_FLOW)
+        t, flow = res.times_hours, res.system_series(SystemAttr.OUTFALL_FLOW)
+    hydrographs[name] = (t, flow)
     rows[name] = {
-        "peak outfall flow (cfs)": float(hydrographs[name].max()),
+        "peak outfall flow (cfs)": float(flow.max()),
         "flood volume (10^6 gal)": float(floods.column(4).sum()) if floods else 0.0,
         "flooded nodes": len(floods.names) if floods else 0,
         "runoff continuity (%)": report.continuity["runoff_quantity"],
@@ -132,7 +132,7 @@ summary.round(3)
 
 # %%
 fig, ax = plt.subplots(figsize=(11, 4))
-for name, flow in hydrographs.items():
+for name, (t, flow) in hydrographs.items():
     ax.plot(t, flow, lw=2 if name == "baseline" else 1.3, label=name)
 ax.set_xlabel("time (hours)")
 ax.set_ylabel("outfall flow (cfs)")
