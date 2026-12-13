@@ -24,8 +24,8 @@ and tests.
 1. **pyswmm `develop`**, which the fork builds on. Beyond the 5.2.4 release it adds one
     change that alters results ([storage depth solve](#storage-depth-solve)) and
     toolkit and build changes that do not.
-1. **The fork's `develop`**, which adds the 27 fixes below. swmmer 0.3.0 ships commit
-    [`eae565e`](https://github.com/cheginit/Stormwater-Management-Model/commit/eae565e).
+1. **The fork's `develop`**, which adds the 31 fixes below. swmmer 0.3.0 ships commit
+    [`3a2840c`](https://github.com/cheginit/Stormwater-Management-Model/commit/3a2840c).
 
 None of the fork's fixes is in a pyswmm or EPA release yet. Where an upstream issue
 reports the defect, the entry links it.
@@ -67,13 +67,19 @@ change through fixes 5 and 19. Report text changes in 21 of the models, through 
 | 25  | Exfiltration bank area above the peak    | storage seepage and a curve whose area falls                                                  | #2  |
 | 26  | Conduit losses with several barrels      | dynamic wave, several barrels, and conduit seepage or evaporation                             | #2  |
 | 27  | MASS inflows converted twice             | a MASS inflow in `[INFLOWS]`                                                                  | #3  |
+| 28  | Snowpack melt values start unset         | snow on a subcatchment with a zero-area snow surface                                          | #4  |
+| 29  | Models without links                     | nodes but no links                                                                            | #4  |
+| 30  | Surcharged storage without head response | EXTRAN surcharge and storage whose links give no head response, such as a flat outlet rating  | #4  |
+| 31  | Input directory buffer                   | a relative input path on a fortified Linux build, or an input path over 260 characters        | #4  |
 
 PR #1 is
 [cheginit/Stormwater-Management-Model#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1),
 PR #2 is
 [cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2),
-and PR #3 is
-[cheginit/Stormwater-Management-Model#3](https://github.com/cheginit/Stormwater-Management-Model/pull/3).
+PR #3 is
+[cheginit/Stormwater-Management-Model#3](https://github.com/cheginit/Stormwater-Management-Model/pull/3),
+and PR #4 is
+[cheginit/Stormwater-Management-Model#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4).
 
 ## Flow routing
 
@@ -134,11 +140,9 @@ $\partial Q/\partial h = a b h^{b-1}$ for the rating $Q = a h^b$ [V2 Eq 6-33], o
 curve's slope for a tabular rating. Test: a closed storage unit in a CMS model drained
 by an outlet. Tabular rating: pyswmm -241.4% continuity error and 3.00 m final depth
 (the unit's full depth), fork 2.37% and 0.00003 m. Functional rating: pyswmm -347.6%,
-fork 2.95%. This does not resolve the case reported in USEPA#210. Its reporter describes
-an outlet that throttles the flow to at most 0.4 m³/s, which is a rating flat at the
-surcharged head, so $\partial Q/\partial h = 0$ and the head still sticks. The same test
-model with a rating flat at 0.4 m³/s gives -177.5% on both pyswmm and the fork; a rating
-that rises only to 0.41 m³/s at 30 m gives 4.6% on the fork.
+fork 2.95%. The reporter of USEPA#210 describes an outlet that throttles the flow to at
+most 0.4 m³/s, a rating flat at the surcharged head, so $\partial Q/\partial h = 0$
+there; fix 30 covers that case.
 
 **7. Full conduits do not limit the variable step under SLOT** (`dynwave.c`;
 [USEPA#247](https://github.com/USEPA/Stormwater-Management-Model/issues/247)). The
@@ -326,6 +330,49 @@ pyswmm divided it in the `[INFLOWS]` reader and again in `inflow_validate`, whic
 times too small. Test: 28.317 mg/s into a steady 1 cfs dry weather flow must mix to
 $C = W/(Q \cdot 28.317\ \text{L/ft}^3) = 1$ mg/L. pyswmm 0.0353 mg/L, fork 1.000 mg/L.
 
+## Snow, routing, and file paths
+
+**28. Snowpack melt values start unset** (`snow.c`; reported in
+[USEPA PR #237](https://github.com/USEPA/Stormwater-Management-Model/pull/237)). The
+snow pack comes from `malloc`, and `snow_initSnowpack` set every per-surface field
+except the melt value `imelt`, which only plowing writes and only on a surface with
+area. A zero-area surface (a fully impervious subcatchment, or no plowable area) added
+leftover memory to its net precipitation every step. The fork starts it at zero. Test: a
+fully impervious subcatchment with no plowable area, run on clean memory and with every
+new heap block filled with NaN (glibc only). pyswmm: NaN runoff continuity error on
+filled memory against 1e-6% on clean memory; fork: equal finite values.
+
+**29. Models without links** (`routing.c`;
+[USEPA#149](https://github.com/USEPA/Stormwater-Management-Model/issues/149)). Flow
+routing ran only when a model had links, so in a model of nodes alone (an infiltration
+basin fed by an external inflow) node inflow, storage, and seepage were booked and never
+computed. The fork routes when there is at least one node or link, as EPA's 5.3 branch
+does. Test: a storage unit fed 1 cfs for an hour, with seepage and an unconnected
+outfall. Flow continuity error: pyswmm 100%, fork 1e-6%.
+
+**30. Surcharged storage without head response** (`dynwave.c`;
+[USEPA#210](https://github.com/USEPA/Stormwater-Management-Model/issues/210),
+[USEPA#149](https://github.com/USEPA/Stormwater-Management-Model/issues/149)). The
+surcharged head update $\Delta H = -\sum Q / \sum \partial Q/\partial H$ \[V2 Eq 3-26,
+3-28\] has a zero denominator when the node's links give no flow change with head, such
+as an outlet whose rating is flat at the surcharged depth, and the head stayed put.
+Following EPA's 5.3 branch, a surcharged storage unit with
+$\sum \partial Q/\partial H = 0$ updates its depth from its volume and surface area, as
+an unsurcharged node does. Test: the closed storage model of fix 6 with a rating flat at
+0.4 m³/s above 1 m. pyswmm: -177.5% continuity error and stuck at its 3 m full depth;
+fork: 1e-6% and 0.00003 m.
+
+**31. Input directory buffer** (`swmm5.c`; noted in
+[USEPA PR #237](https://github.com/USEPA/Stormwater-Management-Model/pull/237)).
+`getAbsolutePath` stores the input file's directory in a 261-byte buffer. For a relative
+path it called `realpath` on that buffer, which needs `PATH_MAX`, so a `_FORTIFY_SOURCE`
+build aborted on every relative path; for an absolute path it copied the whole path,
+past the buffer's end when the path is longer than 260 characters. The fork resolves
+into a `PATH_MAX` buffer and copies at most the buffer's size. Tests: a relative path
+opens, and a 411-character path is rejected. On a fortified Linux build pyswmm aborts on
+the relative path; under AddressSanitizer it writes past the buffer on the long one; the
+fork passes both.
+
 ## Storage depth solve
 
 pyswmm's `develop` branch has one result-changing fix that its 5.2.4 release lacks,
@@ -343,20 +390,19 @@ differs from the 5.2.4 release and matches pyswmm's `develop`.
 EPA's `bug_fixes` branch (commit `b8863c2`, 2025-04-10), the head of its 5.3.0 release
 pull request
 ([USEPA PR #179](https://github.com/USEPA/Stormwater-Management-Model/pull/179)), has
-none of the fork's 27 fixes except two (code reading; the branch was not built). For fix
-4 it adopts pyswmm's two-term duration formula without the tolerance, so some runs still
-lose their last second. For the outlet case of fix 6 it takes a different route: a
-surcharged storage unit whose links give no head response uses the surface-area update.
-It has no MASS inflow defect (fix 27), since it converts the load once.
+none of the fork's fixes 1 to 27 except two (code reading; the branch was not built);
+fixes 29 and 30 port two of its changes. For fix 4 it adopts pyswmm's two-term duration
+formula without the tolerance, so some runs still lose their last second. For the outlet
+case of fix 6 it takes a different route: a surcharged storage unit whose links give no
+head response uses the surface-area update. It has no MASS inflow defect (fix 27), since
+it converts the load once.
 
 The branch also makes changes that neither pyswmm 5.2.4 nor the fork has, each of which
 changes results for the models it names: the Modified Horton cap on cumulative
 infiltration ([#59](https://github.com/USEPA/Stormwater-Management-Model/issues/59),
 [#158](https://github.com/USEPA/Stormwater-Management-Model/issues/158)), the depth of a
 FREE or NORMAL outfall below an offset conduit
-([#154](https://github.com/USEPA/Stormwater-Management-Model/issues/154)), routing in a
-model without links
-([#149](https://github.com/USEPA/Stormwater-Management-Model/issues/149)), Manning's
+([#154](https://github.com/USEPA/Stormwater-Management-Model/issues/154)), Manning's
 constant 1.486 in place of 1.49
 ([#70](https://github.com/USEPA/Stormwater-Management-Model/issues/70)), custom
 elliptical pipe geometry
@@ -368,16 +414,9 @@ maximum node depth written when results are averaged
 
 ## Known issues not yet fixed
 
-- A flat outlet rating curve ($\partial Q/\partial h = 0$), such as the throttled outlet
-    in [USEPA#210](https://github.com/USEPA/Stormwater-Management-Model/issues/210),
-    still keeps a surcharged node's head under EXTRAN (fix 6). EPA's 5.3 work branch
-    falls back to the surface-area update when a surcharged storage unit has no
-    head-dependent outflow, which would cover this case (code reading).
-- A model with nodes but no links skips flow routing altogether
-    ([USEPA#149](https://github.com/USEPA/Stormwater-Management-Model/issues/149)). A
-    storage unit fed 1 cfs for an hour, with seepage and an unconnected outfall, books
-    0.083 acre-ft of inflow and never stores or exfiltrates it: a 100% continuity error.
-    EPA's 5.3 work branch routes such models.
+- A surcharged junction, as opposed to a storage unit, whose links give no head
+    response, such as one drained only by an outlet with a flat rating, still keeps its
+    head under EXTRAN; fix 30 covers storage units, as EPA's 5.3 branch does.
 - The SLOT step limit runs about 3 times stricter than needed in the test of fix 7, and
     the slot wave speed limit skips a conduit full at one end only.
 - Dynamic wave conduit seepage larger than the inflow gives a 92 to 97% continuity
@@ -387,12 +426,6 @@ maximum node depth written when results are averaged
     a full hydraulic radius above $\sqrt{A/(4\pi)}$, the largest any section of area $A$
     can have, by up to 7% after allowing for rounding in the table. Correcting them
     needs the published table.
-- Snowpack melt values (`imelt`) are never initialized: `snow_initSnowpack` sets every
-    other field of a snowpack that comes from `malloc`. With a zero-area snow surface
-    the melt term reads leftover memory;
-    [USEPA PR #237](https://github.com/USEPA/Stormwater-Management-Model/pull/237)
-    reports NaN runoff in about 2% of Linux runs and none on macOS, where new blocks
-    come zeroed.
 
 ## References
 

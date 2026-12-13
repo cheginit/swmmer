@@ -27,6 +27,15 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project ad
 
 ### Fixed
 
+- Start engine snow melt values at zero, which gave NaN runoff for a zero-area snow
+    surface in some Linux runs by @cheginit in
+    [cheginit/Stormwater-Management-Model#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4)
+- Route engine flow in models with nodes but no links, and let surcharged storage whose
+    links give no head response, such as a flat outlet rating, drain by @cheginit in
+    [cheginit/Stormwater-Management-Model#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4)
+- Keep the engine's input directory within its buffer, so a relative input path no
+    longer aborts a fortified Linux build by @cheginit in
+    [cheginit/Stormwater-Management-Model#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4)
 - Fix engine MASS external inflows from `[INFLOWS]`, which were 28.317 times too small
     by @cheginit in
     [cheginit/Stormwater-Management-Model#3](https://github.com/cheginit/Stormwater-Management-Model/pull/3)
