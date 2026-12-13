@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import gc
 import re
+import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -78,7 +79,8 @@ def test_results_raise_after_close(good_inp):
 
 
 def test_find_engine_ignores_script_launcher_on_path(tmp_path, monkeypatch):
-    launcher = tmp_path / "runswmm"
+    # Windows finds a program on PATH only by an extension in PATHEXT.
+    launcher = tmp_path / ("runswmm.exe" if sys.platform == "win32" else "runswmm")
     launcher.write_text("#!/usr/bin/env python\n")
     launcher.chmod(0o755)
     monkeypatch.setattr(run, "_bundled_engine", lambda: None)
