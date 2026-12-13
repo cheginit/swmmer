@@ -96,7 +96,8 @@ typecheck = [
 
 [tool.scikit-build]
 minimum-version = "build-system.requires"
-# One CMake tree per wheel tag, so editable rebuilds reuse it.
+# One CMake tree per wheel tag, so a repeated pip install -e . recompiles only changed
+# sources. pixi passes its own build-dir.
 build-dir = "build/{wheel_tag}"
 cmake.build-type = "Release"
 cmake.version = ">=3.23"
@@ -139,7 +140,6 @@ wheel.install-dir = "swmmer/_engine"
 wheel.packages = [ "src/swmmer" ]
 # The wheel holds no Python extension, so one per platform serves every Python version.
 wheel.py-api = "py3"
-metadata.version.provider = "scikit_build_core.metadata.setuptools_scm"
 
 # Release wheels only; the pixi editable build keeps Ninja and find_package(OpenMP). Windows
 # keeps the default generator, since a pinned Visual Studio version breaks on runner updates.
@@ -435,6 +435,9 @@ report.ignore_errors = true
 report.omit = [
   "**/__init__.py",
 ]
+
+[[tool.dynamic-metadata]]
+provider = "scikit_build_core.metadata.setuptools_scm"
 
 [tool.git-cliff.changelog]
 header = """
