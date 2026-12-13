@@ -12,12 +12,6 @@ The bundled SWMM solver is a fork of
 additional fixes; the [SWMM solver fixes](https://cheginit.github.io/swmmer/solver/)
 page lists them.
 
-The EPA SWMM Example 1 network and its system response, both produced with `swmmer`:
-
-![swmmer network map of EPA SWMM Example 1](https://raw.githubusercontent.com/cheginit/swmmer/main/docs/examples/images/network.png)
-
-![system hyetograph and hydrograph for EPA SWMM Example 1](https://raw.githubusercontent.com/cheginit/swmmer/main/docs/examples/images/system_response.png)
-
 ## Capabilities
 
 - **Write input files.** `SWMMInputGenerator`, together with typed element defaults
@@ -101,9 +95,15 @@ import swmmer
 fig, ax = swmmer.plot.plot_network("model.inp", labels=True)
 ```
 
-The example notebook in the [documentation](https://cheginit.github.io/swmmer) walks
-through the full workflow: run a model, plot the network, draw hydrographs and a
-profile, then analyze the results.
+The EPA SWMM Example 1 network and its system response, both produced with `swmmer`:
+
+![swmmer network map of EPA SWMM Example 1](https://raw.githubusercontent.com/cheginit/swmmer/main/docs/examples/images/network.png)
+
+![system hyetograph and hydrograph for EPA SWMM Example 1](https://raw.githubusercontent.com/cheginit/swmmer/main/docs/examples/images/system_response.png)
+
+The [example notebooks](https://cheginit.github.io/swmmer/examples/) cover the full
+workflow: running and plotting a model, building one for a design storm, comparing
+scenarios, and tracking water quality.
 
 ## Contributing
 
