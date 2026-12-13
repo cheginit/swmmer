@@ -104,10 +104,6 @@ cmake.version = ">=3.23"
 ninja.version = ">=1.11"
 sdist.exclude = [
   "*.py[cod]",
-  # Configure writes these headers into the submodule tree.
-  "/extern/Stormwater-Management-Model/src/outfile/include/swmm_output_export.h",
-  "/extern/Stormwater-Management-Model/src/solver/include/toolkit_export.h",
-  "/extern/Stormwater-Management-Model/src/solver/version.h",
   "__pycache__/",
 ]
 # The SWMM source ships so the sdist builds offline. Its tests and docs stay out: they build
