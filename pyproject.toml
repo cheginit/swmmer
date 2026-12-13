@@ -234,10 +234,6 @@ extra-input-globs = [
   "extern/Stormwater-Management-Model/cmake/**",
   "extern/Stormwater-Management-Model/extern/**",
   "extern/Stormwater-Management-Model/src/**",
-  # Headers the engine's configure step copies into its source tree.
-  "!extern/Stormwater-Management-Model/src/outfile/include/swmm_output_export.h",
-  "!extern/Stormwater-Management-Model/src/solver/include/toolkit_export.h",
-  "!extern/Stormwater-Management-Model/src/solver/version.h",
 ]
 # One CMake tree per Python, so a rebuild recompiles only the changed sources.
 extra-args = [ "-Cbuild-dir=.pixi/swmmer-build/{cache_tag}" ]
