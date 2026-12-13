@@ -37,11 +37,13 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 
+import swmmer
 from swmmer import NodeAttr, SWMMInputGenerator, SWMMResults, read_report, run_swmm
 
 INP = Path("data/example1.inp")
 work = Path(tempfile.mkdtemp())
 base = SWMMInputGenerator.from_inp(INP)
+print(f"swmmer {swmmer.__version__}, SWMM solver {swmmer.solver_version()}")
 
 # %% [markdown]
 # ## 1. The water quality setup

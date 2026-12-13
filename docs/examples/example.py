@@ -49,7 +49,7 @@ from swmmer import (
 )
 
 INP = Path("data/example1.inp")
-swmmer.__version__
+print(f"swmmer {swmmer.__version__}, SWMM solver {swmmer.solver_version()}")
 
 # %% [markdown]
 # ## 1. The network, before running anything
