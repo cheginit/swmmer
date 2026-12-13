@@ -22,7 +22,7 @@
 # outfall). We:
 #
 # 1. draw the network straight from the `.inp`,
-# 2. run the bundled SWMM engine,
+# 2. run the bundled SWMM solver,
 # 3. read the binary `.out` results as NumPy arrays,
 # 4. plot hyetograph/hydrographs and a pipe long-profile,
 # 5. do a bit of analysis and overlay the results back on the map.
@@ -66,7 +66,7 @@ fig, _ = swmmer.plot.plot_network(data, labels=True, title="EPA SWMM Example 1")
 # %% [markdown]
 # ## 2. Run the model
 #
-# `run_swmm` invokes the bundled `runswmm` engine and returns the report and
+# `run_swmm` invokes the bundled `runswmm` solver and returns the report and
 # binary-output paths. We write outputs to a temp dir to keep the repo clean.
 
 # %%
@@ -153,7 +153,7 @@ fig, _ = swmmer.plot.plot_profile(data, headwater, outfall)
 # ## 6. Analysis
 #
 # Peak flow per conduit, and the flood volume of each node from the report, which
-# the engine sums over every routing step; the reporting-step series above would
+# the solver sums over every routing step; the reporting-step series above would
 # miss a short flood. `to_pandas` gives a tidy time-indexed DataFrame when pandas
 # is installed (`swmmer[pandas]`).
 
@@ -186,7 +186,7 @@ fig, _ = swmmer.plot.plot_network(
 )
 
 # %% [markdown]
-# That's the whole loop: build/read a model, run the engine, and turn the
+# That's the whole loop: build/read a model, run the solver, and turn the
 # binary output into plots and numbers, with NumPy as the only hard dependency.
 
 # %%
