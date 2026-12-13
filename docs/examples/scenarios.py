@@ -32,10 +32,12 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import pandas as pd
 
+import swmmer
 from swmmer import SWMMInputGenerator, SWMMResults, SystemAttr, read_report, run_swmm
 
 INP = Path("data/example1.inp")
 work = Path(tempfile.mkdtemp())
+print(f"swmmer {swmmer.__version__}, SWMM solver {swmmer.solver_version()}")
 
 # %% [markdown]
 # ## 1. Read the model

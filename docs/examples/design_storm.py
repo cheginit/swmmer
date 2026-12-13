@@ -50,6 +50,7 @@ from swmmer import (
 )
 
 work = Path(tempfile.mkdtemp())
+print(f"swmmer {swmmer.__version__}, SWMM solver {swmmer.solver_version()}")
 
 # %% [markdown]
 # ## 1. Design storms
