@@ -11,6 +11,11 @@ if(NOT EXISTS ${SWMM_DIR}/CMakeLists.txt)
     "Run: git submodule update --init --recursive")
 endif()
 
+# The solver reports its version as, for example, 5.2.4+swmmer.0.3.0.
+if(DEFINED SKBUILD_PROJECT_VERSION_FULL)
+  string(REGEX REPLACE "[^0-9A-Za-z.-]" "." SWMM_BUILD_TAG "swmmer.${SKBUILD_PROJECT_VERSION_FULL}")
+endif()
+
 # Local macOS builds link the env's libomp; release wheels build LLVM libomp from source,
 # the engine's default, since the conda toolchain cannot build it.
 if(APPLE AND NOT DEFINED ENV{CIBUILDWHEEL})

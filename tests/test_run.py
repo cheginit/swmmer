@@ -44,6 +44,11 @@ def test_run_swmm_raises_on_model_error(bad_inp):
         run_swmm(bad_inp)
 
 
+def test_report_names_the_swmmer_build(good_inp):
+    rpt, _ = run_swmm(good_inp)
+    assert re.search(r"\(Build \d+\.\d+\.\d+\+swmmer\.[0-9A-Za-z.-]+\)", rpt.read_text())
+
+
 def test_run_swmm_drops_stale_output(good_inp, bad_inp):
     _rpt, out = run_swmm(good_inp, out=bad_inp.with_suffix(".out"), rpt=bad_inp.with_suffix(".rpt"))
     assert out.is_file()

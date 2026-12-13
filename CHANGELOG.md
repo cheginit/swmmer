@@ -8,6 +8,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project ad
 
 ### Added
 
+- Report the bundled solver's version with swmmer's as build metadata, such as
+    `5.2.4+swmmer.0.3.0` by @cheginit
 - Read and write one [DWF] row per node and constituent (**breaking**) by @cheginit
 - Read and write one [INFLOWS] row per node and constituent (**breaking**) by @cheginit
 - Read potential evaporation from SWMM 5.2 result files by @cheginit
