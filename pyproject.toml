@@ -149,6 +149,13 @@ if.env.CIBUILDWHEEL = true
 if.platform-system = "darwin"
 cmake.args = [ "-GXcode", "-DCMAKE_OSX_DEPLOYMENT_TARGET:STRING=11.0" ]
 
+# conda's MSVC activation sets CMAKE_GENERATOR to Visual Studio with an x64 platform, which
+# Ninja rejects; a -G argument takes precedence and leaves that platform unused.
+[[tool.scikit-build.overrides]]
+if.env.CIBUILDWHEEL = false
+if.platform-system = "win32"
+cmake.args = [ "-GNinja" ]
+
 [tool.pixi.dependencies]
 # Conda holds only the engine's build toolchain; every Python package comes from PyPI, so
 # no package installs from both.
