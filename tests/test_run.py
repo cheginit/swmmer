@@ -89,6 +89,19 @@ def test_find_engine_ignores_script_launcher_on_path(tmp_path, monkeypatch):
     assert find_engine() == launcher
 
 
+def test_runswmm_script_runs_only_the_bundled_engine(tmp_path, monkeypatch):
+    # On Windows the script's own launcher is a binary that a PATH lookup finds.
+    launcher = tmp_path / "runswmm.exe"
+    launcher.write_bytes(b"MZ launcher")
+    monkeypatch.setattr(run, "_bundled_engine", lambda: None)
+    monkeypatch.setattr(run.shutil, "which", lambda _: str(launcher))
+    calls = []
+    monkeypatch.setattr(run.subprocess, "run", lambda *args, **_: calls.append(args))
+    with pytest.raises(SystemExit, match="runswmm not found"):
+        run._runswmm_cli()
+    assert calls == []
+
+
 def test_results_check_times_return_codes(good_inp, monkeypatch):
     _, out = run_swmm(good_inp)
     real = ctypes.CDLL

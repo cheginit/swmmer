@@ -27,6 +27,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project ad
 
 ### Fixed
 
+- Run only the bundled solver from the `runswmm` command, which on Windows could find
+    its own launcher on `PATH` and start itself again
 - Start engine snow melt values at zero, which gave NaN runoff for a zero-area snow
     surface in some Linux runs by @cheginit in
     [cheginit/Stormwater-Management-Model#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4)
