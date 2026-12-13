@@ -31,6 +31,10 @@ and tests.
 None of the fork's fixes is in a pyswmm or EPA release yet. Where an upstream issue
 reports the defect, the entry links it.
 
+The bundled solver adds swmmer's version to its own as build metadata, for example
+`5.2.4+swmmer.0.3.0`, in the report header and in `runswmm --version`. EPA's and
+pyswmm's solvers report `5.2.4` alone.
+
 ## What to expect
 
 Each fix changes results only for models with the features in the third column. Across
