@@ -12,9 +12,9 @@ pixi r nb-run
 
 <div class="grid cards" markdown>
 
-- [![Run, plot, analyze a SWMM model](images/example.svg){ loading=lazy }](example.md "Run, plot, analyze a SWMM model")
-    **Run, plot, analyze a SWMM model**: read EPA Example 1, run it, plot the network,
-    hydrographs, and a long profile, and map the results.
+- [![Run, plot, and analyze a SWMM model](images/example.png){ loading=lazy }](example.md "Run, plot, and analyze a SWMM model")
+    **Run, plot, and analyze a SWMM model**: read EPA Example 1, run it, plot the
+    network, hydrographs, and a long profile, and map the results.
 
 - [![Build a model and size a pond for a design storm](images/design_storm.png){ loading=lazy }](design_storm.md "Build a model and size a pond for a design storm")
     **Build a model and size a pond for a design storm**: write a model from scratch,
@@ -24,8 +24,9 @@ pixi r nb-run
     **Edit an existing model and compare scenarios**: read an `.inp`, write it back
     unchanged, and compare aged pipes, an upsized pipe, and more development.
 
-- [![Water quality: washoff, dry weather flow, and point loads](images/water_quality.png){ loading=lazy }](water_quality.md "Water quality: washoff, dry weather flow, and point loads")
-    **Water quality**: pollutant washoff, a dry weather flow and a point load at one
-    node, pollutographs, and a mass balance check of the outfall loads.
+- [![Track pollutants from washoff, dry weather flow, and a point load](images/water_quality.png){ loading=lazy }](water_quality.md "Track pollutants from washoff, dry weather flow, and a point load")
+    **Track pollutants from washoff, dry weather flow, and a point load**: add a dry
+    weather flow and a point load at one node, plot pollutographs, and check the outfall
+    loads against the added mass.
 
 </div>
