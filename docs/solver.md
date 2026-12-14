@@ -199,10 +199,10 @@ published tables and computes a custom arch's radius as its area, $0.7879 \times
 $\times$ span, over the perimeter of SWMM's arch shape. Applied to the standard sizes,
 that rule gives their published radii with no bias and a median error of 1.1%, up to 7%
 for single sizes. The concrete codes 1 to 17 are unchanged. Test: every size code
-reports its published radius to the report's two decimals, for example codes 18, 30, 45,
-and 79 at 0.28, 0.67, 1.29, and 2.68 ft (pyswmm 0.32, 0.77, 1.37, and 2.79), and a
-custom arch with the rise and span of code 18 reports 0.30 ft, within its bound of 0.31
-ft (pyswmm 0.32).
+reports its published radius to the report's two decimals. Codes 18, 30, 45, and 79
+report 0.28, 0.67, 1.29, and 2.68 ft (pyswmm 0.32, 0.77, 1.37, and 2.79). A custom arch
+with the rise and span of code 18 reports 0.30 ft, within its bound of 0.31 ft (pyswmm
+0.32).
 
 ## Transects
 
@@ -367,9 +367,9 @@ outfall. Flow continuity error: pyswmm 100%, fork 1e-6%.
 [USEPA#210](https://github.com/USEPA/Stormwater-Management-Model/issues/210),
 [USEPA#149](https://github.com/USEPA/Stormwater-Management-Model/issues/149)). The
 surcharged head update $\Delta H = -\sum Q / \sum \partial Q/\partial H$ \[V2 Eq 3-26,
-3-28\] has a zero denominator when the node's links give no flow change with head, such
-as an outlet whose rating is flat at the surcharged depth, and the head stayed put.
-Following EPA's 5.3 branch, a surcharged storage unit with
+3-28\] has a zero denominator when the node's links give no flow change with head. An
+outlet whose rating is flat at the surcharged depth is one such link, and the head
+stayed put. Following EPA's 5.3 branch, a surcharged storage unit with
 $\sum \partial Q/\partial H = 0$ updates its depth from its volume and surface area, as
 an unsurcharged node does. Test: the closed storage model of fix 6 with a rating flat at
 0.4 m³/s above 1 m. pyswmm: -177.5% continuity error and stuck at its 3 m full depth;
@@ -410,20 +410,22 @@ case of fix 6 it takes a different route: a surcharged storage unit whose links 
 head response uses the surface-area update. It has no MASS inflow defect (fix 27), since
 it converts the load once.
 
-The branch also makes changes that neither pyswmm 5.2.4 nor the fork has, each of which
-changes results for the models it names: the Modified Horton cap on cumulative
-infiltration ([#59](https://github.com/USEPA/Stormwater-Management-Model/issues/59),
-[#158](https://github.com/USEPA/Stormwater-Management-Model/issues/158)), the depth of a
-FREE or NORMAL outfall below an offset conduit
-([#154](https://github.com/USEPA/Stormwater-Management-Model/issues/154)), Manning's
-constant 1.486 in place of 1.49
-([#70](https://github.com/USEPA/Stormwater-Management-Model/issues/70)), custom
-elliptical pipe geometry
-([#144](https://github.com/USEPA/Stormwater-Management-Model/issues/144)), rain on a
-covered rain barrel
-([#166](https://github.com/USEPA/Stormwater-Management-Model/issues/166)), and the
-maximum node depth written when results are averaged
-([#188](https://github.com/USEPA/Stormwater-Management-Model/issues/188)).
+The branch also makes changes that neither pyswmm 5.2.4 nor the fork has. Each changes
+results for the models it names:
+
+- the Modified Horton cap on cumulative infiltration
+    ([#59](https://github.com/USEPA/Stormwater-Management-Model/issues/59),
+    [#158](https://github.com/USEPA/Stormwater-Management-Model/issues/158));
+- the depth of a FREE or NORMAL outfall below an offset conduit
+    ([#154](https://github.com/USEPA/Stormwater-Management-Model/issues/154));
+- Manning's constant 1.486 in place of 1.49
+    ([#70](https://github.com/USEPA/Stormwater-Management-Model/issues/70));
+- custom elliptical pipe geometry
+    ([#144](https://github.com/USEPA/Stormwater-Management-Model/issues/144));
+- rain on a covered rain barrel
+    ([#166](https://github.com/USEPA/Stormwater-Management-Model/issues/166));
+- the maximum node depth written when results are averaged
+    ([#188](https://github.com/USEPA/Stormwater-Management-Model/issues/188)).
 
 ## Known issues not yet fixed
 

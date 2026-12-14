@@ -166,8 +166,9 @@ for kind, (rpt, _) in runs.items():
 # %% [markdown]
 # ## 4. Pond attenuation
 #
-# The pond's total inflow against its outflow through the orifice, and the pond
-# depth. The orifice caps the release while the pond stores the difference.
+# The plots compare the pond's total inflow with its outflow through the orifice and
+# show the pond depth. The orifice caps the release while the pond stores the
+# difference.
 
 # %%
 fig, (flow_ax, depth_ax) = plt.subplots(2, 1, figsize=(10, 6), sharex=True)
