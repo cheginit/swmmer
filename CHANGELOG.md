@@ -11,7 +11,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project ad
 - Export results as a long-format Arrow table with `to_arrow`, which polars, pandas, and
     DuckDB read by @cheginit
 - Return the bundled solver's version with `solver_version` by @cheginit
-- Report the bundled solver's version with swmmer's as build metadata, such as
+- Report the bundled solver's version with SWMMer's as build metadata, such as
     `5.2.4+swmmer.0.3.0` by @cheginit
 - Read and write one [DWF] row per node and constituent (**breaking**) by @cheginit
 - Read and write one [INFLOWS] row per node and constituent (**breaking**) by @cheginit
@@ -175,7 +175,7 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project ad
 - Close an unclosed SWMMResults when it is garbage collected
 - Reject out-of-range and wrong-family result attributes
 - Check the time-axis return codes when opening results
-- Do not resolve swmmer's own launcher as the engine on PATH
+- Do not resolve SWMMer's own launcher as the engine on PATH
 - Raise ValueError when SWMMResults is used after close
 - Raise when SWMM rejects the model and drop stale run outputs
 - Build the engine with Xcode clang on macOS and one build tree per env

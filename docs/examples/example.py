@@ -15,9 +15,9 @@
 # ---
 
 # %% [markdown]
-# # swmmer: run a model, plot it, analyze it
+# # SWMMer: run a model, plot it, analyze it
 #
-# An end-to-end tour of `swmmer` on the official **EPA SWMM Example 1** (a small urban
+# An end-to-end tour of SWMMer on the official **EPA SWMM Example 1** (a small urban
 # catchment with 8 subcatchments draining a 13-node pipe network to one
 # outfall). We:
 #

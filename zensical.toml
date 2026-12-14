@@ -1,5 +1,5 @@
 [project]
-site_name = "swmmer"
+site_name = "SWMMer"
 site_description = "A numpy-only toolkit for EPA SWMM file and solver I/O."
 site_url = "https://cheginit.github.io/swmmer/"
 repo_url = "https://github.com/cheginit/swmmer"
