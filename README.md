@@ -2,10 +2,8 @@
 
 A `numpy`-only toolkit for EPA SWMM file and solver I/O.
 
-SWMMer builds a SWMM `.inp`, runs the SWMM solver (bundled inside the wheel, so no
-external dependencies are needed), and reads the binary `.out` results directly through
-the EPA `libswmm-output` C library via `ctypes`. `numpy` is the only required
-dependency.
+SWMMer builds a SWMM `.inp`, runs the SWMM solver that ships inside the wheel, and reads
+the binary `.out` results through the EPA `libswmm-output` C library with `ctypes`.
 
 The bundled SWMM solver is a fork of
 [Open Water Analytics' SWMM](https://github.com/pyswmm/Stormwater-Management-Model) with
@@ -23,14 +21,13 @@ page lists them.
 - **Build design storms.** `build_nrcs_hyetograph` distributes a total depth into an
     NRCS (SCS) Type II or Type III hyetograph, and `write_rain_dat` writes the SWMM rain
     file.
-- **Run the SWMM solver.** `run_swmm` invokes the bundled `runswmm` executable (also
-    exposed as a `runswmm` command line tool). The solver is compiled into the wheel, so
-    there is nothing to install separately.
+- **Run the SWMM solver.** `run_swmm` runs the bundled `runswmm` executable, which is
+    also installed as a `runswmm` command.
 - **Read results.** `SWMMResults` reads the binary `.out` and returns NumPy arrays by
     element name and attribute (`NodeAttr`, `LinkAttr`, `SubcatchAttr`, `SystemAttr`, or
-    a pollutant name), and `to_arrow` returns a long-format Arrow table that polars,
-    pandas, and DuckDB read. `read_report` reads the continuity errors, summary tables,
-    and warnings of the `.rpt`.
+    a pollutant name). `to_arrow` returns a long-format Arrow table that polars, pandas,
+    and DuckDB read, and `read_report` reads the continuity errors, summary tables, and
+    warnings of the `.rpt`.
 - **Plot.** `swmmer.plot` draws the network map and a longitudinal profile with
     `matplotlib`, and can color elements by any result (peak flow, flooding, and so on).
 
@@ -49,11 +46,12 @@ Optional extras:
 ```console
 pip install "swmmer[plot]"   # matplotlib, for swmmer.plot
 pip install "swmmer[arrow]"  # pyarrow, for SWMMResults.to_arrow()
+pip install "swmmer[tqdm]"   # tqdm, for run_swmm(progress_bar=True)
 ```
 
 ## Usage
 
-Build a design storm and write it as a SWMM rain file (pure and offline):
+Build a design storm and write it as a SWMM rain file:
 
 ```python
 from swmmer import build_nrcs_hyetograph, write_rain_dat
@@ -107,9 +105,9 @@ scenarios, and tracking water quality.
 
 ## Contributing
 
-Contributions are welcome. Please see
-[CONTRIBUTING.md](https://github.com/cheginit/swmmer/blob/main/CONTRIBUTING.md) for
-details.
+Contributions are welcome. See
+[CONTRIBUTING.md](https://github.com/cheginit/swmmer/blob/main/CONTRIBUTING.md) for the
+development setup and conventions.
 
 ## License
 

@@ -15,11 +15,11 @@
 # ---
 
 # %% [markdown]
-# # Water quality: washoff, dry weather flow, and point loads
+# # Track pollutants from washoff, dry weather flow, and a point load
 #
 # **EPA SWMM Example 1** carries two pollutants, TSS and lead, that build up on two
 # land uses and wash off with runoff. This notebook reads the water quality setup,
-# runs it, and then adds two sources at the node just upstream of the outfall:
+# runs it, and then adds two sources at the node immediately upstream of the outfall:
 #
 # - a dry weather flow of 0.5 cfs carrying 50 mg/L of TSS (`dwf`), and
 # - a point load of lead of 1,000 µg/s (`inflows`, type MASS).
@@ -48,8 +48,8 @@ print(f"swmmer {swmmer.__version__}, SWMM solver {swmmer.solver_version()}")
 # %% [markdown]
 # ## 1. The water quality setup
 #
-# Pollutants, the land uses each subcatchment is covered by, and the buildup and
-# washoff functions per land use and pollutant.
+# The cell prints the pollutants, the land uses that cover each subcatchment, and the
+# buildup and washoff functions for each land use and pollutant.
 
 # %%
 print("pollutants:", {name: p["MassUnits"] for name, p in base.pollutants.items()})
@@ -66,7 +66,8 @@ print("TSS washoff from residential land:", base.washoff["Residential"]["TSS"])
 # ## 2. Add the two sources
 #
 # The node that drains to the outfall gets the dry weather flow and the point
-# load. Downstream of the flooding node, nothing it receives is lost to flooding.
+# load. It lies downstream of the one node that floods, so none of the added flow or
+# mass is lost to flooding.
 
 # %%
 outfall = next(iter(base.outfalls))
@@ -85,8 +86,8 @@ runs = {
 # %% [markdown]
 # ## 3. Pollutographs at the outfall
 #
-# Pollutant series come by pollutant name. TSS concentration at the outfall, with
-# the outfall flow below.
+# `node_series` reads a pollutant's concentration by its name. The plot shows the TSS
+# concentration at the outfall, with the outfall flow below.
 
 # %%
 fig, (conc_ax, flow_ax) = plt.subplots(2, 1, figsize=(11, 6), sharex=True)

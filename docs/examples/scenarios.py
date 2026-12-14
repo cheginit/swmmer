@@ -108,8 +108,8 @@ runs = {
 # %% [markdown]
 # ## 4. Compare
 #
-# Peak outfall flow from the binary output, and the total flood volume and the
-# continuity errors from each report.
+# The table lists each scenario's peak outfall flow, from the binary output, and its
+# total flood volume and continuity errors, from its report.
 
 # %%
 rows = {}
@@ -165,5 +165,4 @@ change.select("node", (pl.col("DEPTH_developed") - pl.col("DEPTH")).round(3).ali
 # pipes lower the outfall peak, but only because more water floods upstream, at
 # two nodes. Widening the bottleneck removes the flooding, and the water that
 # flooded before now reaches the outfall, so its peak rises. The continuity errors
-# stay well below 1% in every scenario, so the differences come from the changes
-# and not from the numerics.
+# stay below 1% in every scenario, small next to the differences between scenarios.
