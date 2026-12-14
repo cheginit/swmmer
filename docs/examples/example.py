@@ -36,6 +36,7 @@ import tempfile
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import polars as pl
 
 import swmmer
 from swmmer import (
@@ -154,8 +155,8 @@ fig, _ = swmmer.plot.plot_profile(data, headwater, outfall)
 #
 # Peak flow per conduit, and the flood volume of each node from the report, which
 # the solver sums over every routing step; the reporting-step series above would
-# miss a short flood. `to_pandas` gives a tidy time-indexed DataFrame when pandas
-# is installed (`swmmer[pandas]`).
+# miss a short flood. `to_arrow` gives a long table of time, element, and attributes
+# that polars, pandas, or DuckDB read (`swmmer[arrow]`); polars summarizes it here.
 
 # %%
 floods = read_report(rpt).tables.get("Node Flooding Summary")
@@ -165,8 +166,10 @@ print(f"peak system outfall flow : {outflow.max():.2f} cfs")
 print(f"busiest conduit          : {busiest} at {peak_flow[busiest]:.2f} cfs")
 print(f"flood volume (10^6 gal)  : {flood_vol or 'none'}")
 
-df = res.to_pandas(LinkAttr.FLOW, element_type="link")
-df.iloc[:, :5].describe().loc[["max", "mean"]]
+flows = pl.DataFrame(res.to_arrow("link", attrs=[LinkAttr.FLOW]))
+flows.group_by("link", maintain_order=True).agg(
+    pl.col("FLOW").max().alias("max"), pl.col("FLOW").mean().alias("mean")
+).head(5)
 
 # %% [markdown]
 # ## 7. Overlay results on the map

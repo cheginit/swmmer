@@ -30,10 +30,10 @@ import tempfile
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import pandas as pd
+import polars as pl
 
 import swmmer
-from swmmer import SWMMInputGenerator, SWMMResults, SystemAttr, read_report, run_swmm
+from swmmer import NodeAttr, SWMMInputGenerator, SWMMResults, SystemAttr, read_report, run_swmm
 
 INP = Path("data/example1.inp")
 work = Path(tempfile.mkdtemp())
@@ -128,9 +128,8 @@ for name, (rpt, out) in runs.items():
         "routing continuity (%)": report.continuity["flow_routing"],
     }
 
-summary = pd.DataFrame(rows).T
-summary["flooded nodes"] = summary["flooded nodes"].astype(int)
-summary.round(3)
+summary = pl.DataFrame([{"scenario": name, **row} for name, row in rows.items()])
+summary.with_columns(pl.col(pl.Float64).round(3))
 
 # %%
 fig, ax = plt.subplots(figsize=(11, 4))
@@ -145,17 +144,21 @@ ax.grid(visible=True, alpha=0.3)
 # %% [markdown]
 # ## 5. Where the change shows up
 #
-# `to_xarray` returns every series of one element type in one dataset
-# (`swmmer[xarray]`). The rise in peak node depth from the baseline to the developed
-# scenario shows which nodes the extra runoff reaches.
+# `to_arrow` returns the series of one element type as one long table
+# (`swmmer[arrow]`), and polars takes each node's peak depth from it. The rise in peak
+# node depth from the baseline to the developed scenario shows which nodes the extra
+# runoff reaches.
 
 # %%
-depth = {}
+peak = {}
 for name in ("baseline", "more development"):
     with SWMMResults(runs[name][1]) as res:
-        depth[name] = res.to_xarray(element_type="node")["DEPTH"].max("time")
-change = depth["more development"] - depth["baseline"]
-change.to_series().sort_values(ascending=False).head(5).round(3)
+        nodes = pl.DataFrame(res.to_arrow("node", attrs=[NodeAttr.DEPTH]))
+    peak[name] = nodes.group_by(pl.col("node").cast(pl.String)).agg(pl.col("DEPTH").max())
+change = peak["baseline"].join(peak["more development"], on="node", suffix="_developed")
+change.select("node", (pl.col("DEPTH_developed") - pl.col("DEPTH")).round(3).alias("rise")).sort(
+    "rise", descending=True
+).head(5)
 
 # %% [markdown]
 # More development raises the outfall peak and floods the most volume. Rougher

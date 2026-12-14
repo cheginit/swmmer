@@ -52,6 +52,7 @@ import numpy as np
 from swmmer._paths import decode_name, prepare_output_file, resolve_input_file
 
 if TYPE_CHECKING:
+    import pyarrow as pa
     from numpy.typing import NDArray
 
 # SWMM stores dates as days since this epoch (the Delphi/Excel-1900 convention).
@@ -152,12 +153,13 @@ _ATTR_ENUMS: dict[str, type[IntEnum]] = {
 }
 
 
-def _require(module: str) -> Any:
+def _require(module: str, extra: str | None = None) -> Any:
     """Import an optional dependency, with an install hint if it is missing."""
     try:
         return importlib.import_module(module)
     except ImportError as exc:
-        msg = f"this requires the optional dependency {module!r} (pip install swmmer[{module}])"
+        hint = extra or module
+        msg = f"this requires the optional dependency {module!r} (pip install swmmer[{hint}])"
         raise ImportError(msg) from exc
 
 
@@ -1192,7 +1194,7 @@ class SWMMResults:
         """
         return self.link_series(link, LinkAttr.FLOW)
 
-    # -- export to pandas / xarray (optional dependencies) --------------
+    # -- export to Arrow (optional dependency) ----------------------------
     def _panel(self, element_type: str, attr: int) -> tuple[list[str], NDArray[np.float32]]:
         """Build a ``(n_periods, n_elements)`` panel for one attribute via period snapshots.
 
@@ -1207,52 +1209,16 @@ class SWMMResults:
             out[period] = self._value_array(fn, period, attr, fn_name)
         return names, out
 
-    def to_pandas(
-        self,
-        attr: NodeAttr | LinkAttr | SubcatchAttr | SystemAttr | str,
-        element_type: str = "node",
-    ) -> Any:
-        """Tabulate one attribute as a pandas :class:`~pandas.DataFrame`.
-
-        Requires the optional ``pandas`` dependency.  Materializes the full
-        ``n_periods x n_elements`` panel in memory.
-
-        Parameters
-        ----------
-        attr : NodeAttr | LinkAttr | SubcatchAttr | SystemAttr | str
-            Result attribute to read (must match ``element_type``), or a pollutant
-            name for its concentration.
-        element_type : {"node", "link", "subcatchment", "system"}, default "node"
-            Element class to tabulate.
-
-        Returns
-        -------
-        pandas.DataFrame
-            Index is :attr:`times64`; columns are the element names.  For
-            ``"system"`` (no elements) the result is a single-column frame.
-
-        """
-        if element_type != "system" and element_type not in _ELEMENT_INFO:
-            msg = f"element_type must be one of {(*_ELEMENT_INFO, 'system')}, got {element_type!r}"
-            raise ValueError(msg)
-        pd = _require("pandas")
-        if element_type == "system":
-            sys_attr = cast("SystemAttr", attr)
-            series = self.system_series(sys_attr)
-            return pd.DataFrame({sys_attr.name: series}, index=self.times64)
-        names, panel = self._panel(element_type, self._check_attr(element_type, attr))
-        return pd.DataFrame(panel, index=self.times64, columns=names)
-
-    def to_xarray(
+    def to_arrow(
         self,
         element_type: str = "node",
         attrs: Sequence[NodeAttr | LinkAttr | SubcatchAttr | SystemAttr | str] | None = None,
-    ) -> Any:
-        """Export an element class as an xarray :class:`~xarray.Dataset`.
+    ) -> pa.Table:
+        """Export an element class as a long-format :class:`pyarrow.Table`.
 
-        Requires the optional ``xarray`` dependency.  One data variable per
-        attribute over dims ``(time, <element_type>)``; materializes one panel
-        per attribute in memory.
+        Requires the optional ``pyarrow`` dependency (``pip install swmmer[arrow]``).
+        polars, pandas, and DuckDB read the table directly; ``pl.from_arrow(table)`` and
+        ``table.to_pandas()`` convert it.
 
         Parameters
         ----------
@@ -1260,34 +1226,51 @@ class SWMMResults:
             Element class to export.
         attrs : sequence of attribute enums or pollutant names, optional
             Attributes to include; defaults to every attribute of ``element_type``.
-            A pollutant name adds its concentration as a variable of that name.
+            A pollutant name adds its concentration as a column of that name.
 
         Returns
         -------
-        xarray.Dataset
-            ``coords`` are ``time`` (:attr:`times64`) and the element names.
+        pyarrow.Table
+            One row per reporting period and element, ordered by time: a ``time``
+            column (:attr:`times64`), an ``element_type`` column of dictionary-encoded
+            element names, then one ``float32`` column per attribute.  For ``"system"``
+            the rows are the reporting periods and there is no element column.
 
         """
         if element_type != "system" and element_type not in _ELEMENT_INFO:
             msg = f"element_type must be one of {(*_ELEMENT_INFO, 'system')}, got {element_type!r}"
             raise ValueError(msg)
-        xr = _require("xarray")
+        pa = _require("pyarrow", "arrow")
+        times = self.times64
+        columns: dict[str, Any] = {}
         if element_type == "system":
             every = [a for a in SystemAttr if a < self._system_size]
-            chosen = every if attrs is None else list(attrs)
-            data_vars = {}
-            for a in chosen:
-                series = self.system_series(cast("SystemAttr", a))
-                data_vars[cast("SystemAttr", a).name] = ("time", series)
-            return xr.Dataset(data_vars, coords={"time": self.times64})
-        enum = _ELEMENT_INFO[element_type][0]
-        chosen = list(enum) if attrs is None else list(attrs)
-        names: list[str] = []
-        data_vars = {}
-        for a in chosen:
-            names, panel = self._panel(element_type, self._check_attr(element_type, a))
-            data_vars[a if isinstance(a, str) else a.name] = (["time", element_type], panel)
-        return xr.Dataset(data_vars, coords={"time": self.times64, element_type: names})
+            for a in every if attrs is None else attrs:
+                columns[cast("SystemAttr", a).name] = self.system_series(cast("SystemAttr", a))
+            reserved = {"time"}
+            names: list[str] = []
+        else:
+            enum, names_attr, _ = _ELEMENT_INFO[element_type]
+            names = getattr(self, names_attr)
+            sources: dict[str, int] = {}
+            for a in list(enum) if attrs is None else attrs:
+                attr = self._check_attr(element_type, a)
+                name = a if isinstance(a, str) else a.name
+                if sources.setdefault(name, attr) != attr:
+                    msg = f"{name!r} names both a result attribute and a pollutant; request one"
+                    raise ValueError(msg)
+                if name not in columns:
+                    columns[name] = self._panel(element_type, attr)[1].reshape(-1)
+            reserved = {"time", element_type}
+        clash = reserved.intersection(columns)
+        if clash:
+            msg = f"attribute columns {sorted(clash)} would share a name with the table's keys"
+            raise ValueError(msg)
+        if element_type == "system":
+            return pa.table({"time": times, **columns})
+        index = np.tile(np.arange(len(names), dtype=np.int32), len(times))
+        keys = pa.DictionaryArray.from_arrays(index, pa.array(names, pa.string()))
+        return pa.table({"time": np.repeat(times, len(names)), element_type: keys, **columns})
 
     # -- context manager -------------------------------------------------
     def __enter__(self) -> Self:
