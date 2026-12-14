@@ -118,6 +118,8 @@ sdist.include = [
   "/pyproject.toml",
   "/README.md",
   "/src/swmmer/",
+  "/tests/data/swmmer/test_example1.inp",
+  "/tests/smoketest.py",
 ]
 # Nothing reaches the sdist unless sdist.include lists it.
 sdist.inclusion-mode = "explicit"

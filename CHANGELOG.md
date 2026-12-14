@@ -29,6 +29,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project ad
     SWMM 5.2.4 engine, whose fixes below change results for models that use those
     features by @cheginit
 - Raise RuntimeError for a hyetograph that loses depth by @cheginit
+- Ship the wheel smoketest and its Example 1 model in the sdist, so a package built from
+    the sdist can run Example 1 by @cheginit
 
 ### Removed
 
