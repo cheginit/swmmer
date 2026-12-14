@@ -229,58 +229,52 @@ def test_times64_matches_times_and_is_compact():
         assert res.times is not res.times
 
 
-# --- to_pandas / to_xarray (optional deps; present in this env) --------------
+# --- to_arrow (optional dependency; present in this env) ---------------------
 
 
-def test_to_pandas_node_panel():
+def test_to_arrow_node_table():
+    pa = pytest.importorskip("pyarrow")
     with SWMMResults(_OUT) as res:
-        df = res.to_pandas(NodeAttr.DEPTH, "node")
-        assert df.shape == (res.n_periods, res.n_node)
-        assert df.values.dtype == np.float32  # SWMM's REAL4
-        assert type(df.index).__name__ == "DatetimeIndex"
-        assert list(df.columns) == res.node_names
-        n0 = res.node_names[0]
-        np.testing.assert_allclose(df[n0].to_numpy(), res.node_series(n0, NodeAttr.DEPTH))
-
-
-def test_to_pandas_system_single_column():
-    with SWMMResults(_OUT) as res:
-        df = res.to_pandas(SystemAttr.RUNOFF, "system")
-        assert df.shape == (res.n_periods, 1)
-        assert list(df.columns) == ["RUNOFF"]
-
-
-def test_to_pandas_invalid_element_type_raises():
-    with SWMMResults(_OUT) as res, pytest.raises(ValueError, match="element_type"):
-        res.to_pandas(NodeAttr.DEPTH, "nodes")  # typo
-
-
-def test_to_xarray_node_cube():
-    with SWMMResults(_OUT) as res:
-        ds = res.to_xarray("node")
-        assert dict(ds.sizes) == {"time": res.n_periods, "node": res.n_node}
-        assert list(ds.data_vars) == [a.name for a in NodeAttr]
-        assert set(ds.coords) == {"time", "node"}
-        n0 = res.node_names[0]
-        np.testing.assert_allclose(
-            ds["DEPTH"].sel(node=n0).to_numpy(), res.node_series(n0, NodeAttr.DEPTH)
+        table = res.to_arrow("node")
+        assert table.column_names == ["time", "node", *(a.name for a in NodeAttr)]
+        assert table.num_rows == res.n_periods * res.n_node
+        assert table.schema.field("time").type == pa.timestamp("s")
+        assert pa.types.is_dictionary(table.schema.field("node").type)
+        assert table.schema.field("DEPTH").type == pa.float32()  # SWMM's REAL4
+        depth = table.column("DEPTH").to_numpy().reshape(res.n_periods, res.n_node)
+        np.testing.assert_array_equal(
+            depth[:, 0], res.node_series(res.node_names[0], NodeAttr.DEPTH)
         )
 
 
-def test_to_xarray_subset_of_attrs():
+def test_to_arrow_system_table():
+    pytest.importorskip("pyarrow")
     with SWMMResults(_OUT) as res:
-        ds = res.to_xarray("link", attrs=[LinkAttr.FLOW])
-        assert list(ds.data_vars) == ["FLOW"]
-        assert dict(ds.sizes) == {"time": res.n_periods, "link": res.n_link}
+        table = res.to_arrow("system", attrs=[SystemAttr.RUNOFF])
+        assert table.column_names == ["time", "RUNOFF"]
+        assert table.num_rows == res.n_periods
+
+
+def test_to_arrow_subset_of_attrs():
+    pytest.importorskip("pyarrow")
+    with SWMMResults(_OUT) as res:
+        table = res.to_arrow("link", attrs=[LinkAttr.FLOW])
+        assert table.column_names == ["time", "link", "FLOW"]
+        assert table.num_rows == res.n_periods * res.n_link
+
+
+def test_to_arrow_invalid_element_type_raises():
+    with SWMMResults(_OUT) as res, pytest.raises(ValueError, match="element_type"):
+        res.to_arrow("nodes")  # typo
 
 
 def test_optional_dependency_missing_raises(monkeypatch):
-    """A missing pandas or xarray raises ImportError with an install hint."""
+    """A missing pyarrow raises ImportError naming the extra that installs it."""
     import swmmer.run as run_mod
 
     def _boom(_name):
         raise ImportError(_name)
 
     monkeypatch.setattr(run_mod.importlib, "import_module", _boom)
-    with SWMMResults(_OUT) as res, pytest.raises(ImportError, match="optional dependency"):
-        res.to_pandas(NodeAttr.DEPTH, "node")
+    with SWMMResults(_OUT) as res, pytest.raises(ImportError, match=r"swmmer\[arrow\]"):
+        res.to_arrow("node")

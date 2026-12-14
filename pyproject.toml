@@ -32,17 +32,14 @@ dynamic = [
 dependencies = [
   "numpy>=2",
 ]
-optional-dependencies.pandas = [
-  "pandas",
+optional-dependencies.arrow = [
+  "pyarrow>=24",
 ]
 optional-dependencies.plot = [
   "matplotlib",
 ]
 optional-dependencies.tqdm = [
   "tqdm",
-]
-optional-dependencies.xarray = [
-  "xarray",
 ]
 urls.Changelog = "https://github.com/cheginit/swmmer/blob/main/CHANGELOG.md"
 urls.CI = "https://github.com/cheginit/swmmer/actions"
@@ -65,12 +62,12 @@ dev = [
 test = [
   "coverage[toml]",
   "matplotlib",
-  "pandas",
+  "polars",
+  "pyarrow",
   "pytest",
   "pytest-cov",
   "pytest-sugar",
   "tqdm",
-  "xarray",
 ]
 docs = [
   "mkdocstrings-python",
@@ -86,10 +83,10 @@ lint = [
 ]
 typecheck = [
   "matplotlib",
-  "pandas-stubs",
+  "polars",
+  "pyarrow",
   "pyright",
   "tqdm",
-  "xarray",
 ]
 
 [tool.setuptools_scm]

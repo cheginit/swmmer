@@ -28,9 +28,9 @@ page lists them.
     there is nothing to install separately.
 - **Read results.** `SWMMResults` reads the binary `.out` and returns NumPy arrays by
     element name and attribute (`NodeAttr`, `LinkAttr`, `SubcatchAttr`, `SystemAttr`, or
-    a pollutant name), with optional `to_pandas` and `to_xarray` converters.
-    `read_report` reads the continuity errors, summary tables, and warnings of the
-    `.rpt`.
+    a pollutant name), and `to_arrow` returns a long-format Arrow table that polars,
+    pandas, and DuckDB read. `read_report` reads the continuity errors, summary tables,
+    and warnings of the `.rpt`.
 - **Plot.** `swmmer.plot` draws the network map and a longitudinal profile with
     `matplotlib`, and can color elements by any result (peak flow, flooding, and so on).
 
@@ -47,8 +47,8 @@ Windows.
 Optional extras:
 
 ```console
-pip install "swmmer[plot]"           # matplotlib, for swmmer.plot
-pip install "swmmer[pandas,xarray]"  # SWMMResults.to_pandas() / to_xarray()
+pip install "swmmer[plot]"   # matplotlib, for swmmer.plot
+pip install "swmmer[arrow]"  # pyarrow, for SWMMResults.to_arrow()
 ```
 
 ## Usage

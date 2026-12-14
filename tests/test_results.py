@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import subprocess
 import sys
 from pathlib import Path
@@ -64,27 +65,66 @@ def test_snapshot_readers(res: SWMMResults):
     assert res.system_result(0).size > 0
 
 
-def test_to_pandas_link_and_subcatchment(res: SWMMResults):
-    pd = pytest.importorskip("pandas")
-    df_link = res.to_pandas(LinkAttr.FLOW, element_type="link")
-    assert list(df_link.columns) == res.link_names
-    assert len(df_link) == len(res.times64)
-    df_sub = res.to_pandas(SubcatchAttr.RUNOFF, element_type="subcatchment")
-    assert isinstance(df_sub, pd.DataFrame)
-    assert len(df_sub) == len(res.times64)
+def test_to_arrow_is_long_and_ordered_by_time(res: SWMMResults):
+    pytest.importorskip("pyarrow")
+    table = res.to_arrow("link", attrs=[LinkAttr.FLOW])
+    n_links = len(res.link_names)
+    assert table.column_names == ["time", "link", "FLOW"]
+    assert table.num_rows == res.n_periods * n_links
+    first = table.slice(0, n_links).to_pydict()
+    assert first["link"] == res.link_names
+    assert len(set(first["time"])) == 1
+    flows = table.column("FLOW").to_numpy().reshape(res.n_periods, n_links)
+    assert (flows[:, 3] == res.link_series(res.link_names[3], LinkAttr.FLOW)).all()
 
 
-def test_to_pandas_rejects_bad_element_type(res: SWMMResults):
+def test_to_arrow_defaults_to_every_attribute(res: SWMMResults):
+    pytest.importorskip("pyarrow")
+    table = res.to_arrow("subcatchment")
+    assert table.column_names == ["time", "subcatchment", *(a.name for a in SubcatchAttr)]
+    system = res.to_arrow("system")
+    assert system.column_names[0] == "time"
+    assert "subcatchment" not in system.column_names
+    assert system.num_rows == res.n_periods
+
+
+def test_to_arrow_reads_into_polars(res: SWMMResults):
+    pl = pytest.importorskip("polars")
+    pytest.importorskip("pyarrow")
+    frame = pl.from_arrow(res.to_arrow("node", attrs=[NodeAttr.DEPTH]))
+    wide = frame.pivot(on="node", index="time", values="DEPTH")
+    assert wide.shape == (res.n_periods, len(res.node_names) + 1)
+
+
+def test_to_arrow_refuses_a_pollutant_named_like_an_attribute(tmp_path):
+    pytest.importorskip("pyarrow")
+    inp = tmp_path / "renamed.inp"
+    inp.write_text(_OUT.with_suffix(".inp").read_text().replace("Lead", "DEPTH"))
+    _, out = run_swmm(inp)
+    with SWMMResults(out) as renamed:
+        for attrs in ([NodeAttr.DEPTH, "DEPTH"], ["DEPTH", NodeAttr.DEPTH]):
+            with pytest.raises(ValueError, match="names both"):
+                renamed.to_arrow("node", attrs=attrs)
+        assert renamed.to_arrow("node", attrs=["DEPTH", "DEPTH"]).column_names == [
+            "time",
+            "node",
+            "DEPTH",
+        ]
+
+
+def test_to_arrow_rejects_bad_element_type(res: SWMMResults):
     with pytest.raises(ValueError, match="element_type"):
-        res.to_pandas(NodeAttr.DEPTH, element_type="bogus")
+        res.to_arrow("bogus")
 
 
-def test_to_xarray_system_and_subcatchment(res: SWMMResults):
-    pytest.importorskip("xarray")
-    ds_sys = res.to_xarray("system")
-    assert ds_sys.sizes
-    ds_sub = res.to_xarray("subcatchment")
-    assert ds_sub.sizes
+def test_to_arrow_refuses_a_pollutant_named_like_a_key(tmp_path):
+    pytest.importorskip("pyarrow")
+    text = (_OUT.with_suffix(".inp")).read_text().replace("Lead", "node")
+    inp = tmp_path / "renamed.inp"
+    inp.write_text(text)
+    _, out = run_swmm(inp)
+    with SWMMResults(out) as renamed, pytest.raises(ValueError, match="share a name"):
+        renamed.to_arrow("node", attrs=["node"])
 
 
 def test_failed_open_does_not_double_free():
@@ -110,8 +150,10 @@ def test_pollutants_are_read_by_name(res: SWMMResults):
     assert res.link_series("1", "TSS").shape == (res.n_periods,)
     snapshot = res.subcatchment_attribute("TSS", res.n_periods - 1)
     assert snapshot.shape == (res.n_subcatch,)
-    assert list(res.to_pandas("Lead", "link").columns) == res.link_names
-    assert "TSS" in res.to_xarray("node", attrs=[NodeAttr.DEPTH, "TSS"]).data_vars
+    if importlib.util.find_spec("pyarrow"):
+        lead = res.to_arrow("link", attrs=["Lead"]).column("Lead").to_numpy()
+        assert (lead[:: res.n_link] == res.link_series(res.link_names[0], "Lead")).all()
+        assert "TSS" in res.to_arrow("node", attrs=[NodeAttr.DEPTH, "TSS"]).column_names
 
 
 def test_unknown_pollutant_raises_key_error(res: SWMMResults):
@@ -121,9 +163,10 @@ def test_unknown_pollutant_raises_key_error(res: SWMMResults):
 
 def test_system_results_take_no_pollutant(res: SWMMResults):
     with pytest.raises(TypeError, match="pollutant"):
-        res.to_pandas("TSS", "system")
-    with pytest.raises(TypeError, match="pollutant"):
-        res.to_xarray("system", attrs=["TSS"])
+        res.system_series("TSS")
+    if importlib.util.find_spec("pyarrow"):
+        with pytest.raises(TypeError, match="pollutant"):
+            res.to_arrow("system", attrs=["TSS"])
 
 
 def test_threads_reading_one_file_get_their_own_series(res: SWMMResults):
@@ -151,7 +194,9 @@ def test_threads_reading_one_file_get_their_own_series(res: SWMMResults):
 def test_changing_a_returned_list_leaves_the_results_alone(res: SWMMResults):
     res.node_names.sort()
     res.times.clear()
-    assert res.to_pandas(NodeAttr.HEAD)["10"].iloc[0] == res.node_series("10", NodeAttr.HEAD)[0]
+    if importlib.util.find_spec("pyarrow"):
+        row = res.to_arrow("node", attrs=[NodeAttr.HEAD]).slice(0, 1).to_pylist()[0]
+        assert row["HEAD"] == res.node_series(row["node"], NodeAttr.HEAD)[0]
     assert len(res.times) == res.n_periods
     with pytest.raises(ValueError, match="read-only"):
         res.times_hours[0] = 1.0

@@ -8,6 +8,8 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project ad
 
 ### Added
 
+- Export results as a long-format Arrow table with `to_arrow`, which polars, pandas, and
+    DuckDB read by @cheginit
 - Return the bundled solver's version with `solver_version` by @cheginit
 - Report the bundled solver's version with swmmer's as build metadata, such as
     `5.2.4+swmmer.0.3.0` by @cheginit
@@ -27,6 +29,11 @@ on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project ad
     SWMM 5.2.4 engine, whose fixes below change results for models that use those
     features by @cheginit
 - Raise RuntimeError for a hyetograph that loses depth by @cheginit
+
+### Removed
+
+- `SWMMResults.to_pandas` and `to_xarray`, and the `pandas` and `xarray` extras, for
+    `to_arrow` and the `arrow` extra (**breaking**) by @cheginit
 
 ### Fixed
 
