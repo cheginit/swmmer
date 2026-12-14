@@ -2,7 +2,7 @@
 
 A `numpy`-only toolkit for EPA SWMM file and solver I/O.
 
-`swmmer` builds a SWMM `.inp`, runs the SWMM solver (bundled inside the wheel, so no
+SWMMer builds a SWMM `.inp`, runs the SWMM solver (bundled inside the wheel, so no
 external dependencies are needed), and reads the binary `.out` results directly through
 the EPA `libswmm-output` C library via `ctypes`. `numpy` is the only required
 dependency.
@@ -95,9 +95,9 @@ import swmmer
 fig, ax = swmmer.plot.plot_network("model.inp", labels=True)
 ```
 
-The EPA SWMM Example 1 network and its system response, both produced with `swmmer`:
+The EPA SWMM Example 1 network and its system response, both produced with SWMMer:
 
-![swmmer network map of EPA SWMM Example 1](https://raw.githubusercontent.com/cheginit/swmmer/main/docs/examples/images/network.png)
+![SWMMer network map of EPA SWMM Example 1](https://raw.githubusercontent.com/cheginit/swmmer/main/docs/examples/images/network.png)
 
 ![system hyetograph and hydrograph for EPA SWMM Example 1](https://raw.githubusercontent.com/cheginit/swmmer/main/docs/examples/images/system_response.png)
 

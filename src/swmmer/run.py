@@ -248,7 +248,7 @@ def _runswmm_cli() -> None:  # pyright: ignore[reportUnusedFunction]  # console-
 def solver_version() -> str:
     """Return the version of the ``runswmm`` that :func:`find_engine` locates.
 
-    The bundled solver adds swmmer's version as build metadata, for example
+    The bundled solver adds SWMMer's version as build metadata, for example
     ``5.2.4+swmmer.0.3.0``; EPA's and pyswmm's solvers report ``5.2.4`` alone.
 
     Returns

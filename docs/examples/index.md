@@ -1,7 +1,7 @@
 # Examples
 
 Each notebook runs EPA SWMM models with the bundled SWMM solver and shows one part of
-what `swmmer` does.
+what SWMMer does.
 
 To run the notebooks locally, install the dev environment and execute them:
 

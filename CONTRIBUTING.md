@@ -81,7 +81,7 @@ checkout whose submodule still fetches from pyswmm needs `git submodule sync` to
 the fork. A fork change that can alter results gets an entry in `docs/solver.md` with a
 link to its pull request.
 
-pixi builds swmmer as a conda package with conda-forge's compilers and rebuilds the
+pixi builds `swmmer` as a conda package with conda-forge's compilers and rebuilds the
 solver when its sources change, so the next pixi command after a solver edit or a
 submodule move runs the new solver. Only the changed sources recompile. On Windows,
 conda-forge's compilers need a Visual Studio install with the C++ build tools.

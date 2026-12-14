@@ -4,7 +4,7 @@ title: SWMM solver fixes
 
 # SWMM solver fixes
 
-swmmer bundles a SWMM 5.2.4 solver built from the
+SWMMer bundles a SWMM 5.2.4 solver built from the
 [cheginit fork](https://github.com/cheginit/Stormwater-Management-Model) of
 [Open Water Analytics' SWMM](https://github.com/pyswmm/Stormwater-Management-Model), the
 solver behind pyswmm ("pyswmm" below). This page lists every change in the fork that can
@@ -25,13 +25,13 @@ and tests.
 1. **pyswmm `develop`**, which the fork builds on. Beyond the 5.2.4 release it adds one
     change that alters results ([storage depth solve](#storage-depth-solve)) and
     toolkit and build changes that do not.
-1. **The fork's `develop`**, which adds the 32 fixes below. swmmer 0.3.0 ships commit
+1. **The fork's `develop`**, which adds the 32 fixes below. SWMMer 0.3.0 ships commit
     [`66d90ba`](https://github.com/cheginit/Stormwater-Management-Model/commit/66d90ba).
 
 None of the fork's fixes is in a pyswmm or EPA release yet. Where an upstream issue
 reports the defect, the entry links it.
 
-The bundled solver adds swmmer's version to its own as build metadata, for example
+The bundled solver adds SWMMer's version to its own as build metadata, for example
 `5.2.4+swmmer.0.3.0`, in the report header and in `runswmm --version`. EPA's and
 pyswmm's solvers report `5.2.4` alone.
 

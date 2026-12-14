@@ -1,4 +1,4 @@
-"""swmmer: a numpy-only toolkit for EPA SWMM file and engine I/O.
+"""SWMMer: a numpy-only toolkit for EPA SWMM file and solver I/O.
 
 Write a SWMM ``.inp`` (:class:`SWMMInputGenerator` + element defaults), build an
 NRCS design-storm rain ``.dat`` (:func:`build_nrcs_hyetograph`,
