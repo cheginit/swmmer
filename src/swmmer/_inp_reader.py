@@ -123,6 +123,18 @@ _COLUMNS: dict[str, list[str]] = {
         "Umc",
     ],
     "COORDINATES": ["X", "Y"],
+    "STREETS": [
+        "CrownWidth",
+        "CurbHeight",
+        "CrossSlope",
+        "Roughness",
+        "GutterDepression",
+        "GutterWidth",
+        "Sides",
+        "BackingWidth",
+        "BackingSlope",
+        "BackingRoughness",
+    ],
 }
 _INFILTRATION_COLUMNS = {
     "HORTON": ["MaxRate", "MinRate", "Decay", "DryTime", "MaxInfil"],
@@ -408,8 +420,12 @@ def _xsections(rows: list[_Row]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for name, shape, *cells in rows:
         kind = shape.upper()
-        if kind in {"IRREGULAR", "STREET"}:
-            # Geom1 names the transect or street; SWMM ignores the rest of the row.
+        if kind == "STREET":
+            # SWMM reads only the street's name, so the rest of the row is dropped.
+            cells = cells[:1]  # noqa: PLW2901
+            columns = ["Geom1$"]
+        elif kind == "IRREGULAR":
+            # Geom1 names the transect; SWMM ignores the rest of the row.
             columns = ["Geom1$", "Geom2", "Geom3", "Geom4", "Barrels", "Culvert$"]
         elif kind == "CUSTOM":
             columns = ["Geom1", "Geom2$", "Geom3", "Geom4", "Barrels", "Culvert$"]

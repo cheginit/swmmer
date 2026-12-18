@@ -37,6 +37,7 @@ from swmmer.defaults import (
     RaingageDefaults,
     ReportOptions,
     StorageDefaults,
+    StreetDefaults,
     SubareaDefaults,
     SubcatchmentDefaults,
     SWMMOptions,
@@ -131,6 +132,8 @@ class SWMMInputGenerator:
     xsections: dict[str, dict[str, Any]] = field(default_factory=dict)
     # Irregular channel shapes that IRREGULAR cross-sections name in Geom1.
     transects: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Street designs that STREET cross-sections name in Geom1.
+    streets: dict[str, dict[str, Any]] = field(default_factory=dict)
     losses: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     # Inflows, keyed by node, then constituent (FLOW or a pollutant).
@@ -442,6 +445,16 @@ class SWMMInputGenerator:
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.transects.items()
         )
 
+    def _write_streets(self, f: TextIO) -> None:
+        """Write STREETS section."""
+        if not self.streets:
+            return
+        defaults = StreetDefaults()
+        _write_section_header(f, "STREETS", defaults.columns())
+        f.writelines(
+            defaults.to_inp_row(name, **props) + "\n" for name, props in self.streets.items()
+        )
+
     def _write_losses(self, f: TextIO) -> None:
         """Write LOSSES section."""
         if not self.losses:
@@ -723,13 +736,30 @@ class SWMMInputGenerator:
             )
             raise ValueError(msg)
         links = {*self.conduits, *self.orifices, *self.weirs}
-        if missing := sorted(
-            str(props.get("Geom1", props.get("geom1")))
-            for props in self.xsections.values()
-            if str(props.get("Shape", props.get("shape", ""))).upper() == "IRREGULAR"
-            and props.get("Geom1", props.get("geom1")) not in self.transects
+        shapes = {
+            link: str(props.get("Shape", props.get("shape", ""))).upper()
+            for link, props in self.xsections.items()
+        }
+        for shape, designs, kind in (
+            ("IRREGULAR", self.transects, "transects"),
+            ("STREET", self.streets, "streets"),
         ):
-            msg = f"IRREGULAR cross-sections name transects that are not defined: {missing}"
+            # SWMM matches names in any case.
+            known = {str(name).upper() for name in designs}
+            named = [
+                str(props.get("Geom1", props.get("geom1")))
+                for link, props in self.xsections.items()
+                if shapes[link] == shape
+            ]
+            if missing := sorted(name for name in named if name.upper() not in known):
+                msg = f"{shape} cross-sections name {kind} that are not defined: {missing}"
+                raise ValueError(msg)
+        if off_conduits := [
+            link
+            for link, shape in shapes.items()
+            if shape == "STREET" and link in {*self.orifices, *self.weirs}
+        ]:
+            msg = f"STREET cross-sections belong to conduits only: {off_conduits}"
             raise ValueError(msg)
         for section, entries, parents in (
             ("subareas", self.subareas, self.subcatchments),
@@ -781,8 +811,10 @@ class SWMMInputGenerator:
         ValueError
             If an element name is empty or contains whitespace, a subarea,
             infiltration, or cross-section entry has no element, or
-            ``extra_sections`` names a section the generator writes itself, or an
-            IRREGULAR cross-section names a transect that is not defined.
+            ``extra_sections`` names a section the generator writes itself, an
+            IRREGULAR cross-section names a transect that is not defined, or a STREET
+            cross-section names a street that is not defined or belongs to an orifice
+            or weir.
 
         """
         self._check_names()
@@ -808,6 +840,7 @@ class SWMMInputGenerator:
         self._write_outlets(f)
         self._write_xsections(f)
         self._write_transects(f)
+        self._write_streets(f)
         self._write_losses(f)
         self._write_inflows(f)
         self._write_dwf(f)

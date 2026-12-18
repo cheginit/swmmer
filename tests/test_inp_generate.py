@@ -247,6 +247,7 @@ _DIMENSIONLESS = {
     "OrificeDefaults": {"disch_coeff"},
     "OutletDefaults": {"qexpon"},
     "RaingageDefaults": {"scf"},
+    "StreetDefaults": {"sides"},
     "SubareaDefaults": {"n_imperv", "n_perv", "pct_zero"},
     "TransectDefaults": {"n_channel"},
     "XSectionDefaults": {"barrels"},

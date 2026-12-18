@@ -87,6 +87,7 @@ XSectionShape = Literal[
     "SEMICIRCULAR",
     "IRREGULAR",
     "CUSTOM",
+    "STREET",
 ]
 RainFormat = Literal["INTENSITY", "VOLUME", "CUMULATIVE"]
 RainSource = Literal["TIMESERIES", "FILE"]
@@ -1011,7 +1012,9 @@ class XSectionDefaults:
     ``geom1``, the full height or diameter in m (ft for US flow units), has no default,
     and shapes with a width or a second parameter need a positive ``geom2`` (see
     ``_SHAPE_NEEDS``).  An ARCH or ELLIPSE section with ``geom2`` 0 reads ``geom1`` as
-    one of SWMM's standard size codes.
+    one of SWMM's standard size codes.  A STREET section names a ``[STREETS]`` design
+    in ``geom1`` and takes nothing else: SWMM reads its roughness from the street, not
+    the conduit, and its barrels as one.
     """
 
     shape: XSectionShape = "CIRCULAR"
@@ -1053,6 +1056,14 @@ class XSectionDefaults:
         }
         _require("cross-section", name, data, "Geom1", "Geom2", "Geom3", "Geom4")
         shape = str(data["Shape"]).upper()
+        if shape == "STREET":
+            ignored = [k for k in ("Geom2", "Geom3", "Geom4") if data[k] != 0]
+            ignored += [k for k in ("Barrels", "Culvert") if data[k] not in (1, "")]
+            if ignored:
+                msg = f"STREET cross-section {name!r} takes only geom1; SWMM ignores {ignored}"
+                raise ValueError(msg)
+            w = self._widths
+            return f"{name:<{w[0]}} {data['Shape']:<{w[1]}} {data['Geom1']}"
         if shape == "CUSTOM" and not isinstance(data["Geom2"], str):
             msg = f"CUSTOM cross-section {name!r} needs its shape curve name in geom2"
             raise ValueError(msg)
@@ -1130,6 +1141,85 @@ class TransectDefaults:
             *("GR " + "  ".join(pairs[i : i + 5]) for i in range(0, len(pairs), 5)),
         ]
         return "\n".join(lines)
+
+
+@dataclass
+class StreetDefaults:
+    """Default values for a street cross-section design (``[STREETS]``).
+
+    A conduit's STREET cross-section names the design in ``geom1``.  The distance from
+    curb to crown, the curb height, the cross slope (percent), and the roadway's
+    Manning's n have no default.  The rest keep SWMM's defaults: no depressed gutter,
+    two sides, and no backing.  A backing with a positive width needs a positive slope
+    (percent) and Manning's n.  Lengths are in m, or ft for US flow units.
+    """
+
+    crown_width: float | None = None
+    curb_height: float | None = None
+    cross_slope: float | None = None
+    roughness: float | None = None
+    gutter_depression: float = 0.0
+    gutter_width: float = 0.0
+    sides: int = 2
+    backing_width: float = 0.0
+    backing_slope: float = 0.0
+    backing_roughness: float = 0.0
+
+    _columns: ClassVar[list[str]] = [
+        "Name",
+        "CrownWidth",
+        "CurbHeight",
+        "CrossSlope",
+        "Roughness",
+        "GutterDepression",
+        "GutterWidth",
+        "Sides",
+        "BackingWidth",
+        "BackingSlope",
+        "BackingRoughness",
+    ]
+    _widths: ClassVar[list[int]] = [16, 10, 10, 10, 10, 10, 10, 6, 10, 10, 10]
+
+    @classmethod
+    def columns(cls) -> list[str]:
+        """Return the ordered INP column headers for this section."""
+        return cls._columns
+
+    @_reject_unknown_keys
+    def to_inp_row(self, name: str, **overrides: Any) -> str:
+        """Generate INP file row for a street."""
+        data = {
+            "CrownWidth": overrides.get(
+                "CrownWidth", overrides.get("crown_width", self.crown_width)
+            ),
+            "CurbHeight": overrides.get(
+                "CurbHeight", overrides.get("curb_height", self.curb_height)
+            ),
+            "CrossSlope": overrides.get(
+                "CrossSlope", overrides.get("cross_slope", self.cross_slope)
+            ),
+            "Roughness": overrides.get("Roughness", overrides.get("roughness", self.roughness)),
+            "GutterDepression": overrides.get(
+                "GutterDepression", overrides.get("gutter_depression", self.gutter_depression)
+            ),
+            "GutterWidth": overrides.get(
+                "GutterWidth", overrides.get("gutter_width", self.gutter_width)
+            ),
+            "Sides": overrides.get("Sides", overrides.get("sides", self.sides)),
+            "BackingWidth": overrides.get(
+                "BackingWidth", overrides.get("backing_width", self.backing_width)
+            ),
+            "BackingSlope": overrides.get(
+                "BackingSlope", overrides.get("backing_slope", self.backing_slope)
+            ),
+            "BackingRoughness": overrides.get(
+                "BackingRoughness", overrides.get("backing_roughness", self.backing_roughness)
+            ),
+        }
+        _require("street", name, data, "CrownWidth", "CurbHeight", "CrossSlope", "Roughness")
+        w = self._widths
+        cells = " ".join(f"{_format_value(v):<{k}}" for v, k in zip(data.values(), w[1:]))
+        return f"{name:<{w[0]}} {cells}".rstrip()
 
 
 @dataclass
