@@ -96,6 +96,19 @@ SubareaRouteTo = Literal["IMPERVIOUS", "PERVIOUS", "OUTLET"]
 BuildupFunction = Literal["NONE", "POW", "EXP", "SAT"]
 WashoffFunction = Literal["NONE", "EXP", "RC", "EMC"]
 NormalizerType = Literal["AREA", "CURBLENGTH"]
+InletType = Literal["GRATE", "CURB", "COMBINATION", "SLOTTED", "DROP_GRATE", "DROP_CURB", "CUSTOM"]
+GrateType = Literal[
+    "P_BAR-50",
+    "P_BAR-50x100",
+    "P_BAR-30",
+    "CURVED_VANE",
+    "TILT_BAR-45",
+    "TILT_BAR-30",
+    "RETICULINE",
+    "GENERIC",
+]
+ThroatType = Literal["HORIZONTAL", "INCLINED", "VERTICAL"]
+InletPlacement = Literal["AUTOMATIC", "ON_GRADE", "ON_SAG"]
 
 
 class _MissingValueError(ValueError):
@@ -1217,6 +1230,186 @@ class StreetDefaults:
             ),
         }
         _require("street", name, data, "CrownWidth", "CurbHeight", "CrossSlope", "Roughness")
+        w = self._widths
+        cells = " ".join(f"{_format_value(v):<{k}}" for v, k in zip(data.values(), w[1:]))
+        return f"{name:<{w[0]}} {cells}".rstrip()
+
+
+# The keys each inlet type reads besides its type, in the order SWMM reads them.
+_GRATE_KEYS = ("Length", "Width", "GrateType", "OpenArea", "SplashVelocity")
+_GRATE_TYPES = get_args(GrateType)
+_INLET_KEYS: dict[str, tuple[str, ...]] = {
+    "GRATE": _GRATE_KEYS,
+    "DROP_GRATE": _GRATE_KEYS,
+    "CURB": ("Length", "Height", "ThroatType"),
+    "DROP_CURB": ("Length", "Height"),
+    "SLOTTED": ("Length", "Width"),
+    "CUSTOM": ("Curve",),
+    "COMBINATION": ("Grate", "Curb"),
+}
+
+
+@dataclass
+class InletDefaults:
+    """Default values for an inlet design (``[INLETS]``).
+
+    ``inlet_type`` sets the keys a design takes, in m, or ft for US flow units:
+
+    - GRATE and DROP_GRATE: ``length``, ``width``, and ``grate_type``.  A GENERIC grate
+      also needs ``open_area``, the open fraction of the grate, and takes a
+      ``splash_velocity`` (m/s or ft/s, default 0).
+    - CURB: ``length``, ``height``, and ``throat_type`` (default VERTICAL).
+    - DROP_CURB: ``length`` and ``height``.
+    - SLOTTED: ``length`` and ``width``.
+    - CUSTOM: ``curve``, a DIVERSION or RATING curve of captured flow.
+    - COMBINATION: ``grate``, the keys of a GRATE design, and ``curb``, those of a CURB
+      design, written as two lines under one name.
+
+    ``[INLET_USAGE]`` places a GRATE, CURB, COMBINATION, or SLOTTED inlet in a STREET
+    conduit, a drop inlet in a RECT_OPEN or TRAPEZOIDAL one, and a CUSTOM inlet in any
+    conduit.
+    """
+
+    inlet_type: InletType | None = None
+    length: float | None = None
+    width: float | None = None
+    height: float | None = None
+    grate_type: GrateType | None = None
+    open_area: float | None = None
+    splash_velocity: float = 0.0
+    throat_type: ThroatType = "VERTICAL"
+    curve: str | None = None
+
+    _columns: ClassVar[list[str]] = ["Name", "Type", "Parameters"]
+    _widths: ClassVar[list[int]] = [16, 12, 10]
+
+    @classmethod
+    def columns(cls) -> list[str]:
+        """Return the ordered INP column headers for this section."""
+        return cls._columns
+
+    @_reject_unknown_keys
+    def to_inp_row(self, name: str, **overrides: Any) -> str:
+        """Generate the INP line of an inlet design, or the two lines of a COMBINATION."""
+        kind = str(overrides.get("InletType", overrides.get("inlet_type", self.inlet_type)))
+        kind = kind.upper()
+        if kind not in _INLET_KEYS:
+            msg = f"inlet {name!r} has type {kind!r}; SWMM reads {list(_INLET_KEYS)}"
+            raise ValueError(msg)
+        given = {
+            key if key[:1].isupper() else key.title().replace("_", "") for key in overrides
+        } - {"InletType"}
+        if unread := sorted(given - set(_INLET_KEYS[kind])):
+            msg = f"{kind} inlet {name!r}: SWMM does not read {unread}"
+            raise TypeError(msg)
+        if kind == "COMBINATION":
+            parts: dict[str, Any] = {
+                "GRATE": overrides.get("Grate", overrides.get("grate")),
+                "CURB": overrides.get("Curb", overrides.get("curb")),
+            }
+            if not all(isinstance(props, dict) for props in parts.values()):
+                msg = f"COMBINATION inlet {name!r} needs a grate dict and a curb dict"
+                raise ValueError(msg)
+            return "\n".join(
+                self.to_inp_row(name, InletType=part, **props) for part, props in parts.items()
+            )
+        data = {
+            "Length": overrides.get("Length", overrides.get("length", self.length)),
+            "Width": overrides.get("Width", overrides.get("width", self.width)),
+            "Height": overrides.get("Height", overrides.get("height", self.height)),
+            "GrateType": overrides.get("GrateType", overrides.get("grate_type", self.grate_type)),
+            "OpenArea": overrides.get("OpenArea", overrides.get("open_area", self.open_area)),
+            "SplashVelocity": overrides.get(
+                "SplashVelocity", overrides.get("splash_velocity", self.splash_velocity)
+            ),
+            "ThroatType": overrides.get(
+                "ThroatType", overrides.get("throat_type", self.throat_type)
+            ),
+            "Curve": overrides.get("Curve", overrides.get("curve", self.curve)),
+        }
+        columns = _INLET_KEYS[kind]
+        grate = data["GrateType"]
+        known = {t.upper() for t in _GRATE_TYPES}
+        if columns == _GRATE_KEYS and grate is not None and str(grate).upper() not in known:
+            msg = f"{kind} inlet {name!r}: grate type {grate!r} is not one of {_GRATE_TYPES}"
+            raise ValueError(msg)
+        if columns == _GRATE_KEYS and str(grate).upper() != "GENERIC":
+            if ignored := sorted(given & {"OpenArea", "SplashVelocity"}):
+                msg = f"{kind} inlet {name!r}: SWMM reads {ignored} only for a GENERIC grate"
+                raise TypeError(msg)
+            columns = columns[:3]
+        _require(f"{kind} inlet", name, data, *columns)
+        w = self._widths
+        cells = " ".join(f"{_format_value(data[k]):<{w[2]}}" for k in columns)
+        return f"{name:<{w[0]}} {kind:<{w[1]}} {cells}".rstrip()
+
+
+_PLACEMENTS = get_args(InletPlacement)
+
+
+@dataclass
+class InletUsageDefaults:
+    """Default values for the inlets placed in a conduit (``[INLET_USAGE]``).
+
+    Rows are keyed by conduit.  ``inlet`` names an ``[INLETS]`` design and
+    ``capture_node`` the node that receives the captured flow; neither has a default.
+    The rest keep SWMM's defaults: one inlet, none of it clogged, no limit on the
+    captured flow (``max_flow`` 0, in flow units), no local gutter depression (its
+    height and width in m, or ft for US flow units), and AUTOMATIC placement, which
+    SWMM sets on sag where the conduit's downstream node has no outflow link and on
+    grade elsewhere.
+    """
+
+    num_inlets: int = 1
+    pct_clogged: float = 0.0
+    max_flow: float = 0.0
+    local_depression: float = 0.0
+    local_width: float = 0.0
+    placement: InletPlacement = "AUTOMATIC"
+
+    _columns: ClassVar[list[str]] = [
+        "Conduit",
+        "Inlet",
+        "CaptureNode",
+        "NumInlets",
+        "PctClogged",
+        "MaxFlow",
+        "LocalDepression",
+        "LocalWidth",
+        "Placement",
+    ]
+    _widths: ClassVar[list[int]] = [16, 16, 16, 10, 10, 10, 10, 10, 10]
+
+    @classmethod
+    def columns(cls) -> list[str]:
+        """Return the ordered INP column headers for this section."""
+        return cls._columns
+
+    @_reject_unknown_keys
+    def to_inp_row(self, name: str, **overrides: Any) -> str:
+        """Generate INP file row for the inlets of conduit ``name``."""
+        data = {
+            "Inlet": overrides.get("Inlet", overrides.get("inlet")),
+            "CaptureNode": overrides.get("CaptureNode", overrides.get("capture_node")),
+            "NumInlets": overrides.get("NumInlets", overrides.get("num_inlets", self.num_inlets)),
+            "PctClogged": overrides.get(
+                "PctClogged", overrides.get("pct_clogged", self.pct_clogged)
+            ),
+            "MaxFlow": overrides.get("MaxFlow", overrides.get("max_flow", self.max_flow)),
+            "LocalDepression": overrides.get(
+                "LocalDepression", overrides.get("local_depression", self.local_depression)
+            ),
+            "LocalWidth": overrides.get(
+                "LocalWidth", overrides.get("local_width", self.local_width)
+            ),
+            "Placement": overrides.get("Placement", overrides.get("placement", self.placement)),
+        }
+        _require("inlet usage", name, data, "Inlet", "CaptureNode")
+        if str(data["Placement"]).upper() not in _PLACEMENTS:
+            msg = (
+                f"inlet usage {name!r}: placement {data['Placement']!r} is not one of {_PLACEMENTS}"
+            )
+            raise ValueError(msg)
         w = self._widths
         cells = " ".join(f"{_format_value(v):<{k}}" for v, k in zip(data.values(), w[1:]))
         return f"{name:<{w[0]}} {cells}".rstrip()

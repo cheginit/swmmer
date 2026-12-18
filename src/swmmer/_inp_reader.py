@@ -135,6 +135,25 @@ _COLUMNS: dict[str, list[str]] = {
         "BackingSlope",
         "BackingRoughness",
     ],
+    "INLET_USAGE": [
+        "Inlet$",
+        "CaptureNode$",
+        "NumInlets",
+        "PctClogged",
+        "MaxFlow",
+        "LocalDepression",
+        "LocalWidth",
+        "Placement$",
+    ],
+}
+_GRATE = ["Length", "Width", "GrateType$", "OpenArea", "SplashVelocity"]
+_INLET_COLUMNS = {
+    "GRATE": _GRATE,
+    "DROP_GRATE": _GRATE,
+    "CURB": ["Length", "Height", "ThroatType$"],
+    "DROP_CURB": ["Length", "Height"],
+    "SLOTTED": ["Length", "Width"],
+    "CUSTOM": ["Curve$"],
 }
 _INFILTRATION_COLUMNS = {
     "HORTON": ["MaxRate", "MinRate", "Decay", "DryTime", "MaxInfil"],
@@ -463,6 +482,35 @@ def _transects(rows: list[_Row]) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _inlets(rows: list[_Row]) -> dict[str, dict[str, Any]]:
+    """Read inlet designs; a GRATE and a CURB line under one name make a COMBINATION."""
+    lines: dict[str, dict[str, dict[str, Any]]] = defaultdict(dict)
+    for name, kind, *cells in rows:
+        kind = kind.upper()  # noqa: PLW2901
+        if kind not in _INLET_COLUMNS:
+            msg = f"[INLETS] {name!r} has type {kind!r}, which SWMM does not read"
+            raise ValueError(msg)
+        if kind in lines[name]:
+            msg = f"[INLETS] lists {name!r} {kind} twice; SWMM keeps the last"
+            raise ValueError(msg)
+        columns = _INLET_COLUMNS[kind]
+        if columns is _GRATE and "".join(cells[2:3]).upper() != "GENERIC":
+            columns = columns[:3]
+        # SWMM ignores the values after those it reads, so they are dropped.
+        lines[name][kind] = _props("INLETS", name, cells[: len(columns)], columns)
+    out: dict[str, dict[str, Any]] = {}
+    for name, parts in lines.items():
+        if parts.keys() == {"GRATE", "CURB"}:
+            out[name] = {"InletType": "COMBINATION", "Grate": parts["GRATE"], "Curb": parts["CURB"]}
+        elif len(parts) == 1:
+            ((kind, props),) = parts.items()
+            out[name] = {"InletType": kind, **props}
+        else:
+            msg = f"[INLETS] {name!r} has {sorted(parts)} lines; only GRATE and CURB combine"
+            raise ValueError(msg)
+    return out
+
+
 def _curves(rows: list[_Row]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for name, *cells in rows:
@@ -606,6 +654,7 @@ def read_inp_sections(data: bytes, modeled: frozenset[str]) -> dict[str, Any]:
         "OUTLETS": ("outlets", _outlets),
         "XSECTIONS": ("xsections", _xsections),
         "TRANSECTS": ("transects", _transects),
+        "INLETS": ("inlets", _inlets),
         "DWF": ("dwf", _dwf),
         "CURVES": ("curves", _curves),
         "TIMESERIES": ("timeseries", _timeseries),
