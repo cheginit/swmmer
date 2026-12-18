@@ -48,7 +48,7 @@ jobs:
         fetch-depth: 0  # setuptools-scm reads tags for the version
         persist-credentials: false
     # Builds, repairs, and smoketests each wheel (see [tool.cibuildwheel]).
-    - uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e  # v4.3.5
+    - uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93  # v4.4.0
       env:
         CIBW_ARCHS: native
         CIBW_BUILD_VERBOSITY: 1
