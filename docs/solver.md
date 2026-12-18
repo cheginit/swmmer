@@ -25,8 +25,11 @@ and tests.
 1. **pyswmm `develop`**, which the fork builds on. Beyond the 5.2.4 release it adds one
     change that alters results ([storage depth solve](#storage-depth-solve)) and
     toolkit and build changes that do not.
-1. **The fork's `develop`**, which adds the 32 fixes below. SWMMer 0.3.0 ships commit
+1. **The fork's `develop`**, which adds fixes 1 to 32 below. SWMMer 0.3.0 ships commit
     [`66d90ba`](https://github.com/cheginit/Stormwater-Management-Model/commit/66d90ba).
+1. **The fork's pull request
+    [#9](https://github.com/cheginit/Stormwater-Management-Model/pull/9)**, which adds
+    fixes 33 to 37. It is open, and no SWMMer release ships these fixes yet.
 
 None of the fork's fixes is in a pyswmm or EPA release yet. Where an upstream issue
 reports the defect, the entry links it.
@@ -41,7 +44,8 @@ Each fix changes results only for models with the features in the third column. 
 pyswmm's regression suite of 34 models (`swmm-nrtestsuite` v3.3.0), the fork gives the
 same binary output as pyswmm's solver for 30; `extran_6`, `Example_4`, and `rain_garden`
 change through fixes 5 and 19, and `user2` through fix 32. Report text changes in 21 of
-the models, through fixes 1, 5, 8, and 17.
+the models, through fixes 1, 5, 8, and 17, and in `user3` also through fix 36. Fixes 33
+to 37 change no binary output in the suite.
 
 | #   | Fix                                      | Your model is affected if it has                                                               | PR                                                                   |
 | --- | ---------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
@@ -77,6 +81,11 @@ the models, through fixes 1, 5, 8, and 17.
 | 30  | Surcharged storage without head response | EXTRAN surcharge and storage whose links give no head response, such as a flat outlet rating   | [#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4) |
 | 31  | Input directory buffer                   | a relative input path on a fortified Linux build, or an input path over 260 characters         | [#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4) |
 | 32  | Arch pipe full hydraulic radius          | ARCH conduits with a steel or structural plate size code (18 to 102) or a custom rise and span | [#8](https://github.com/cheginit/Stormwater-Management-Model/pull/8) |
+| 33  | Grate types matched by prefix            | a `P_BAR-50x100` grate inlet                                                                   | [#9](https://github.com/cheginit/Stormwater-Management-Model/pull/9) |
+| 34  | Unterminated inlet placement list        | an unknown placement keyword in `[INLET_USAGE]`                                                | [#9](https://github.com/cheginit/Stormwater-Management-Model/pull/9) |
+| 35  | Outfall that also loses flow laterally   | dynamic wave and an outfall with inflow and a lateral outflow, such as an inlet's bypass node  | [#9](https://github.com/cheginit/Stormwater-Management-Model/pull/9) |
+| 36  | Reverse outfall inflow as discharge      | an outfall whose stage drives flow back into the network                                       | [#9](https://github.com/cheginit/Stormwater-Management-Model/pull/9) |
+| 37  | Skipped steps drop reverse inflow        | `SKIP_STEADY_STATE` and an outfall whose stage drives flow back into the network               | [#9](https://github.com/cheginit/Stormwater-Management-Model/pull/9) |
 
 ## Flow routing
 
@@ -386,6 +395,63 @@ opens, and a 411-character path is rejected. On a fortified Linux build pyswmm a
 the relative path; under AddressSanitizer it writes past the buffer on the long one; the
 fork passes both.
 
+## Inlets
+
+**33. Grate types matched by prefix** (`inlet.c`). An on-grade grate captures the
+frontal flow at $R_f = 1 - 0.09\,(V - V_o)$ when the gutter velocity $V$ exceeds the
+grate's splash-over velocity $V_o$ [HEC-22 Eq 4-18], and SWMM takes $V_o$ from a curve
+of grate length for each grate type [HEC-22 Chart 5B]. pyswmm matched the type keyword
+by prefix, and `P_BAR-50` comes before `P_BAR-50x100` in its list, so every
+`P_BAR-50x100` grate took the `P_BAR-50` curve: $V_o$ = 4.08 ft/s for a 0.5 ft grate
+against 1.90 ft/s. The fork matches the keyword exactly, so a grate type followed by
+extra characters now stops with ERROR 205. Test: two identical streets whose grates
+differ only in type, at a street velocity of 3.22 ft/s. pyswmm: both grates capture the
+same flow. fork: the `P_BAR-50x100` grate captures 73.9% of the street flow against
+92.4% for `P_BAR-50`.
+
+**34. Unterminated inlet placement list** (`inlet.c`). The keyword lookup walks a list
+until a null entry, and the placement list (`AUTOMATIC`, `ON_GRADE`, `ON_SAG`) had none,
+so an unknown placement keyword in `[INLET_USAGE]` read the memory past the list. Where
+that memory starts with a zero, as in the builds tested, the model still stops with
+ERROR 205. The fork ends the list with a null entry. Test: placement `BOGUS` must stop
+with ERROR 205. Under AddressSanitizer, pyswmm: a global-buffer-overflow read in the
+lookup; fork: ERROR 205.
+
+## Outfalls
+
+**35. Outfall that also loses flow laterally** (`node.c`, `routing.c`). The flow leaving
+through an outfall is its inflow less its outflow. Under dynamic wave a negative lateral
+flow is booked as node outflow, and an inlet takes its captured flow from the node at
+the end of its street this way. When that node was an outfall with inflow, pyswmm
+counted nothing as leaving the system, while the outfall loading summary and the volume
+routed onto a subcatchment took the full inflow; the same case dropped the reverse
+inflow of an outfall with a lateral inflow while its conduit flows backward. The fork
+books the net flow, as kinematic wave routing already did. Test: a street ending at
+outfall B1 whose grate captures to outfall C1. pyswmm: the outfalls report 1.92 times
+the inflow and the flow continuity error is 4.3%; fork: the inflow within 1% and -0.14%.
+A FIXED outfall with a 0.5 cfs external inflow that draws 5 cfs back in: pyswmm -896.6%,
+fork -0.04%.
+
+**36. Outfall reverse inflow reported as discharge** (`node.c`, `stats.c`, `massbal.c`,
+`iface.c`). When an outfall's stage drives flow back into the network, pyswmm kept that
+flow as the outfall's inflow, so the outfall loading summary, the node inflow summary,
+and the routing interface file written by `SAVE OUTFLOWS` counted it as discharge. The
+fork counts neither discharge nor inflow at an outfall while it draws flow back in. The
+node total inflow in the binary output and from the toolkit's instantaneous node result
+still shows the reverse flow's magnitude, as in pyswmm. Test: a FIXED outfall whose
+stage is 3 ft above its junction's invert, feeding 5.03 cfs into the network. pyswmm:
+1668 discharge periods, 36,215 ft³ of node inflow, and 5.04 cfs in each interface file
+row; fork: none. In the regression suite, `user3`'s FIXED outfall SAUBOUT draws flow
+back in 47 of 359 report periods, and its loading drops from 61.867 to 61.838 million
+liters.
+
+**37. Skipped steps drop an outfall's reverse inflow** (`routing.c`). With
+`SKIP_STEADY_STATE`, a skipped step reuses the last step's node flows, and pyswmm
+recomputed an outfall's boundary flow from the inflow it had already rewritten, which
+gave zero, so the reverse inflow of every skipped step was left out of the mass balance.
+The fork routes every step while an outfall draws flow back in. Test: the model of fix
+36 with steady-state skipping. Flow continuity error: pyswmm -99.1%, fork -0.041%.
+
 ## Storage depth solve
 
 pyswmm's `develop` branch has one result-changing fix that its 5.2.4 release lacks,
@@ -437,6 +503,10 @@ results for the models it names:
 - Dynamic wave conduit seepage larger than the inflow gives a 92 to 97% continuity
     error, even with one barrel
     ([USEPA#216](https://github.com/USEPA/Stormwater-Management-Model/issues/216)).
+- A CONCEN inflow at an outfall should set the quality of flow entering through it [UM],
+    but the branch that applies it never runs, since the outfall's saved net inflow is
+    zero during reverse flow. Running that branch alone gives wrong concentrations; the
+    fix also needs the mass the reverse flow carries in booked.
 
 ## References
 
@@ -450,6 +520,9 @@ results for the models it names:
     Manual, Volume III: Water Quality*. EPA/600/R-16/093.
 - [UM] Rossman, L. A., and M. A. Simon (2022). *Storm Water Management Model User's
     Manual, Version 5.2*. EPA/600/R-22/030.
+- [HEC-22] Brown, S. A., J. D. Schall, J. L. Morris, C. L. Doherty, S. M. Stein, and J.
+    C. Warner (2009, revised 2013). *Urban Drainage Design Manual*, Hydraulic
+    Engineering Circular No. 22, 3rd ed. FHWA-NHI-10-009.
 - [HDS-5] Schall, J. D., P. L. Thompson, S. M. Zerges, R. T. Kilgore, and J. L. Morris
     (2012). *Hydraulic Design of Highway Culverts*, 3rd ed. FHWA-HIF-12-026.
 - [OH-CDSS] Ohio Department of Transportation. *Culvert Design Support System*, Figures
