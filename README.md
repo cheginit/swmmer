@@ -13,9 +13,9 @@ page lists them.
 ## Capabilities
 
 - **Write input files.** `SWMMInputGenerator`, together with typed element defaults
-    (junctions, conduits, subcatchments, storage, transects, and more), assembles a
-    valid `.inp`. Sections it does not model, such as LID controls or hot-start files,
-    go in `extra_sections` as text.
+    (junctions, conduits, subcatchments, storage, transects, streets, inlets, and more),
+    assembles a valid `.inp`. Sections it does not model, such as LID controls or
+    hot-start files, go in `extra_sections` as text.
 - **Read input files.** `SWMMInputGenerator.from_inp` reads an existing `.inp` into a
     generator, so a model can be edited and written back.
 - **Build design storms.** `build_nrcs_hyetograph` distributes a total depth into an
@@ -83,6 +83,26 @@ assert abs(report.continuity["flow_routing"]) < 1.0  # percent
 model = SWMMInputGenerator.from_inp("model.inp")
 model.conduits["C1"]["Roughness"] = 0.015
 model.generate("model_rough.inp")
+```
+
+Model dual drainage with SWMM 5.2 streets and inlets: a conduit with a STREET
+cross-section carries the surface flow, and its inlet sends what it captures to a node
+of the pipe network. The report's `Street Flow Summary` gives each inlet's capture:
+
+```python
+model.streets["Road"] = {
+    "CrownWidth": 6.0,
+    "CurbHeight": 0.15,
+    "CrossSlope": 2.0,
+    "Roughness": 0.016,
+}
+model.xsections["ST1"] = {"Shape": "STREET", "Geom1": "Road"}  # ST1 is a conduit
+model.inlets["Grate"] = {"InletType": "GRATE", "Length": 0.6, "Width": 0.6, "GrateType": "P_BAR-50"}
+model.inlet_usage["ST1"] = {"Inlet": "Grate", "CaptureNode": "MH1", "NumInlets": 2}
+
+rpt, _ = run_swmm(model.generate("model_inlets.inp"))
+streets = read_report(rpt).tables["Street Flow Summary"]
+dict(zip(streets.names, streets.column(6)))  # conduit -> peak flow capture, percent
 ```
 
 Plot the network (requires the `plot` extra):
