@@ -26,6 +26,8 @@ from swmmer.defaults import (
     InfiltrationGreenAmptDefaults,
     InfiltrationHortonDefaults,
     InflowDefaults,
+    InletDefaults,
+    InletUsageDefaults,
     JunctionDefaults,
     LanduseDefaults,
     LossDefaults,
@@ -134,6 +136,9 @@ class SWMMInputGenerator:
     transects: dict[str, dict[str, Any]] = field(default_factory=dict)
     # Street designs that STREET cross-sections name in Geom1.
     streets: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Inlet designs, and the inlet each conduit holds, keyed by conduit.
+    inlets: dict[str, dict[str, Any]] = field(default_factory=dict)
+    inlet_usage: dict[str, dict[str, Any]] = field(default_factory=dict)
     losses: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     # Inflows, keyed by node, then constituent (FLOW or a pollutant).
@@ -455,6 +460,27 @@ class SWMMInputGenerator:
             defaults.to_inp_row(name, **props) + "\n" for name, props in self.streets.items()
         )
 
+    def _write_inlets(self, f: TextIO) -> None:
+        """Write INLETS section."""
+        if not self.inlets:
+            return
+        defaults = InletDefaults()
+        _write_section_header(f, "INLETS", defaults.columns())
+        f.writelines(
+            defaults.to_inp_row(name, **props) + "\n" for name, props in self.inlets.items()
+        )
+
+    def _write_inlet_usage(self, f: TextIO) -> None:
+        """Write INLET_USAGE section."""
+        if not self.inlet_usage:
+            return
+        defaults = InletUsageDefaults()
+        _write_section_header(f, "INLET_USAGE", defaults.columns())
+        f.writelines(
+            defaults.to_inp_row(conduit, **props) + "\n"
+            for conduit, props in self.inlet_usage.items()
+        )
+
     def _write_losses(self, f: TextIO) -> None:
         """Write LOSSES section."""
         if not self.losses:
@@ -770,6 +796,68 @@ class SWMMInputGenerator:
                 msg = f"{section} entries have no matching element: {orphans}"
                 raise ValueError(msg)
 
+    def _check_inlets(self) -> None:
+        """Raise for an inlet SWMM would refuse, or drop with only a warning.
+
+        SWMM matches names in any case, so these lookups do too.
+        """
+        nodes = {str(n).upper() for n in (*self.junctions, *self.outfalls, *self.storage)}
+        # Dividers stay text in extra_sections; a name opens each row.
+        nodes |= {
+            row[0].upper()
+            for line in self.extra_sections.get("DIVIDERS", "").splitlines()
+            if (row := line.split(";", 1)[0].split())
+        }
+        conduits = {str(c).upper() for c in self.conduits}
+        xsections = {str(k).upper(): v for k, v in self.xsections.items()}
+        curves = {str(k).upper(): v for k, v in self.curves.items()}
+        types = {
+            str(name).upper(): str(props.get("InletType", props.get("inlet_type"))).upper()
+            for name, props in self.inlets.items()
+        }
+        usage: dict[str, tuple[Any, Any]] = {
+            conduit: (
+                props.get("Inlet", props.get("inlet")),
+                props.get("CaptureNode", props.get("capture_node")),
+            )
+            for conduit, props in self.inlet_usage.items()
+        }
+        for kind, known, names in (
+            ("links that are not conduits", conduits, list(usage)),
+            ("inlets that are not defined", types, [i for i, _ in usage.values()]),
+            ("capture nodes that are not defined", nodes, [n for _, n in usage.values()]),
+        ):
+            if missing := sorted({str(n) for n in names if str(n).upper() not in known}):
+                msg = f"inlet_usage entries name {kind}: {missing}"
+                raise ValueError(msg)
+        misplaced = []
+        for conduit, (inlet, _) in usage.items():
+            xsect = xsections.get(conduit.upper(), {})
+            shape = str(xsect.get("Shape", xsect.get("shape", XSectionDefaults.shape))).upper()
+            kind = types[str(inlet).upper()]
+            hosts = {"RECT_OPEN", "TRAPEZOIDAL"} if "DROP" in kind else {"STREET"}
+            if kind != "CUSTOM" and shape not in hosts:
+                misplaced.append(f"{kind} in {shape} {conduit}")
+        if misplaced:
+            msg = f"SWMM drops inlets whose conduit shape cannot hold them: {misplaced}"
+            raise ValueError(msg)
+        # Every CUSTOM curve must exist; SWMM checks its type only where the inlet is placed.
+        placed = {str(inlet).upper() for inlet, _ in usage.values()}
+        bad = []
+        for name, props in self.inlets.items():
+            curve = curves.get(str(props.get("Curve", props.get("curve"))).upper())
+            if types[str(name).upper()] == "CUSTOM" and (
+                curve is None
+                or (
+                    str(name).upper() in placed
+                    and str(curve.get("Type")).upper() not in {"DIVERSION", "RATING"}
+                )
+            ):
+                bad.append(name)
+        if bad:
+            msg = f"CUSTOM inlets need a curve, DIVERSION or RATING where placed: {bad}"
+            raise ValueError(msg)
+
     def _check_names(self) -> None:
         """Raise for a name SWMM would not read as one field."""
         for section in fields(self):
@@ -814,11 +902,14 @@ class SWMMInputGenerator:
             ``extra_sections`` names a section the generator writes itself, an
             IRREGULAR cross-section names a transect that is not defined, or a STREET
             cross-section names a street that is not defined or belongs to an orifice
-            or weir.
+            or weir, or an inlet usage names a link that is not a conduit, an inlet or
+            capture node that is not defined, or a conduit whose shape cannot hold its
+            inlet, or a CUSTOM inlet lacks a DIVERSION or RATING curve.
 
         """
         self._check_names()
         self._check_parents()
+        self._check_inlets()
         filepath = prepare_output_file(filepath, what="INP file")
 
         # Rendered in memory first, so an error leaves an existing file as it was.
@@ -841,6 +932,8 @@ class SWMMInputGenerator:
         self._write_xsections(f)
         self._write_transects(f)
         self._write_streets(f)
+        self._write_inlets(f)
+        self._write_inlet_usage(f)
         self._write_losses(f)
         self._write_inflows(f)
         self._write_dwf(f)

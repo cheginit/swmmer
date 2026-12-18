@@ -23,18 +23,19 @@ _REFUSED = {
 _NOT_STANDALONE = {"Simulation3.inp"}
 # Models the engine rejects on purpose, with the error each raises.
 _ENGINE_REJECTS = {
-    "fx-inlet_placement_unknown.inp": "ERROR 205",
     "fx-nodes_weir_divider_dynwave.inp": "ERROR 137",
     "fx-nodes_weir_divider_equal_flows.inp": "ERROR 137",
     "fx-nodes_weir_divider_gpm_equal_flows.inp": "ERROR 137",
 }
+# Models the generator reads but refuses to write, with the reason.
+_WRITE_REFUSED = {"fx-inlet_placement_unknown.inp": "placement 'BOGUS'"}
 
 
 def _engine_models() -> list[Path]:
     return sorted(
         p
         for p in _ENGINE_MODELS.rglob("*.inp")
-        if p.name not in {*_REFUSED, *_NOT_STANDALONE, *_ENGINE_REJECTS}
+        if p.name not in {*_REFUSED, *_NOT_STANDALONE, *_ENGINE_REJECTS, *_WRITE_REFUSED}
     )
 
 
@@ -70,6 +71,15 @@ def test_a_model_the_engine_rejects_is_still_rejected_once_written(name, error, 
     copy = SWMMInputGenerator.from_inp(model).generate(tmp_path / "roundtrip.inp")
     with pytest.raises(RuntimeError, match=error):
         run_swmm(copy)
+
+
+@pytest.mark.parametrize(("name", "reason"), _WRITE_REFUSED.items())
+def test_a_model_the_generator_would_not_write_raises(name, reason, tmp_path):
+    model = next(_ENGINE_MODELS.rglob(name), None)
+    if model is None:
+        pytest.skip("the engine submodule is not checked out")
+    with pytest.raises(ValueError, match=reason):
+        SWMMInputGenerator.from_inp(model).generate(tmp_path / "roundtrip.inp")
 
 
 def test_engine_models_are_found():

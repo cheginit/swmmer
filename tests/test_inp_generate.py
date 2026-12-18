@@ -244,6 +244,7 @@ _DIMENSIONLESS = {
     "InfiltrationGreenAmptDefaults": {"imd_max"},
     "InfiltrationHortonDefaults": {"decay", "dry_time"},
     "InflowDefaults": {"mfactor", "sfactor"},
+    "InletUsageDefaults": {"num_inlets"},
     "OrificeDefaults": {"disch_coeff"},
     "OutletDefaults": {"qexpon"},
     "RaingageDefaults": {"scf"},
