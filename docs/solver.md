@@ -25,11 +25,11 @@ and tests.
 1. **pyswmm `develop`**, which the fork builds on. Beyond the 5.2.4 release it adds one
     change that alters results ([storage depth solve](#storage-depth-solve)) and
     toolkit and build changes that do not.
-1. **The fork's `develop`**, which adds fixes 1 to 39 below. SWMMer 0.3.0 ships commit
+1. **The fork's `develop`**, which adds fixes 1 to 45 below. SWMMer 0.3.0 ships commit
     [`66d90ba`](https://github.com/cheginit/Stormwater-Management-Model/commit/66d90ba),
     with fixes 1 to 32. SWMMer's `main` builds commit
-    [`d6a197c`](https://github.com/cheginit/Stormwater-Management-Model/commit/d6a197c),
-    with all 39, and no SWMMer release ships fixes 33 to 39 yet.
+    [`287c784`](https://github.com/cheginit/Stormwater-Management-Model/commit/287c784),
+    with all 45, and no SWMMer release ships fixes 33 to 45 yet.
 
 None of the fork's fixes is in a pyswmm or EPA release yet. Where an upstream issue
 reports the defect, the entry links it.
@@ -45,7 +45,7 @@ pyswmm's regression suite of 34 models (`swmm-nrtestsuite` v3.3.0), the fork giv
 same binary output as pyswmm's solver for 30; `extran_6`, `Example_4`, and `rain_garden`
 change through fixes 5 and 19, and `user2` through fix 32. Report text changes in 21 of
 the models, through fixes 1, 5, 8, and 17, and in `user3` also through fix 36. Fixes 33
-to 39 change no binary output in the suite, and fixes 38 and 39 change no report text.
+to 45 change no binary output in the suite, and fixes 38 to 45 change no report text.
 
 | #   | Fix                                      | Your model is affected if it has                                                               | PR                                                                   |
 | --- | ---------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
@@ -88,6 +88,12 @@ to 39 change no binary output in the suite, and fixes 38 and 39 change no report
 | 37  | Skipped steps drop reverse inflow        | `SKIP_STEADY_STATE` and an outfall whose stage drives flow back into the network               | [#9](https://github.com/cheginit/Stormwater-Management-Model/pull/9) |
 | 38  | Outfall backflow quality                 | pollutants and an outfall whose stage drives flow back into the network                        | [#10][pr10]                                                          |
 | 39  | Outfall backflow in interface files      | `SAVE OUTFLOWS` and an outfall whose stage drives flow back into the network                   | [#10][pr10]                                                          |
+| 40  | Kinematic wave outfall withdrawal        | kinematic wave and an outfall that loses more flow laterally than it receives (report only)    | [#16][pr16]                                                          |
+| 41  | Quality net of lateral withdrawals       | pollutants and a negative lateral flow, or a dynamic wave bypass node with other inflow        | [#12][pr12]                                                          |
+| 42  | Mass into standing water dropped         | a MASS inflow at a node that holds water but has no inflow                                     | [#14][pr14]                                                          |
+| 43  | Mass into a dry node dropped             | a MASS inflow at a node or outfall with no water                                               | [#15][pr15]                                                          |
+| 44  | Non-finite input numbers                 | `nan`, `inf`, or an overflowing number such as `1e400` in the input file                       | [#17][pr17]                                                          |
+| 45  | Hot start runoff buildup                 | a hot start file of a model with two or more pollutants and a land use                         | [#18][pr18]                                                          |
 
 ## Flow routing
 
@@ -482,6 +488,104 @@ inflow in pyswmm, 5.157 with zero rows, and 4.162 in the fork, with flow continu
 errors under 0.05%. A receiving node holding no water cannot supply the withdrawal, and
 its flow continuity error then reads -1.0e9%.
 
+**40. Kinematic wave outfall withdrawal reported as negative discharge** (`node.c`).
+Under kinematic wave and steady flow routing, an outfall that loses more flow laterally
+than it receives keeps a negative node inflow, through a negative inflow at the outfall
+or a street ending there whose inlet captures more than arrives. pyswmm added that
+inflow to the outfall loading summary and the node inflow totals as negative discharge.
+The fork counts no discharge while the outfall loses more than it receives, as fix 36
+does under dynamic wave for an outfall drawing flow back in. The binary output keeps the
+negative node inflow, so only report text changes. Test: outfall O1 receives 1 cfs at
+100 mg/L of TSS for 3 h, then loses more than it receives for 1 h. Total inflow and TSS
+load: pyswmm 7178 ft³ and 33.5 lb; fork 10,800 ft³ and 67.2 lb, the values for 3 h at 1
+cfs and 100 mg/L.
+
+## Water quality routing
+
+**41. Quality routed on flow net of lateral withdrawals** (`qualrout.c`, `routing.c`,
+`inlet.c`, `lid.c`). Water leaving a node by any path, a lateral withdrawal included,
+carries the node's concentration. EPA's 5.2.1 and later, pyswmm included, divided the
+pollutant mass flowing into a node by its flow after lateral withdrawals: under
+kinematic wave that flow is net of them, and under dynamic wave it nets them against
+positive lateral inflow. A node losing flow to a negative external inflow, DWF, runoff,
+groundwater, RDII, LID drain, or interface file flow, or an inlet's bypass node that
+also takes other inflow, then showed a raised concentration, and the withdrawn water
+carried the wrong mass or none. EPA's 5.2.0 built the inflow from its parts. The fork
+divides by the inflow before withdrawals and books each withdrawal at the node's
+concentration. Tests, with 100 mg/L of TSS in every inflow: a kinematic wave junction
+losing 1 of its 2 cfs, pyswmm 200 mg/L and a -99.75% quality continuity error, fork 100
+mg/L and 0.05%; a dynamic wave bypass node with 3 cfs of other inflow, pyswmm 158.6 mg/L
+and -58.46%, fork 100 mg/L and -0.05%; a dynamic wave node with 2 cfs of DWF and a -1
+cfs inflow, pyswmm 133 mg/L, fork 100 mg/L.
+
+**42. Pollutant mass into standing water dropped** (`qualrout.c`). A MASS inflow into a
+storage unit, or into any node holding water, while no water flows in was booked as
+external inflow and then dropped, since the mixing step returns the old concentration
+whenever inflow is zero. The fork mixes the mass into the standing water. A node holds
+water above SWMM's dry threshold of 1 L. Test: a storage unit holding 2000 ft³ takes
+28.317 mg/s of TSS and no water for 2 h, so after 1.5 h it holds $28.317 \times 5400$ mg
+in $2000 \times 28.317$ L, or 2.7 mg/L. pyswmm 0 mg/L, fork 2.7 mg/L. Quality continuity
+error: pyswmm +49.8%, fork -0.16%.
+
+**43. Pollutant mass into a node with no water dropped** (`qualrout.c`, `massbal.c`,
+`stats.c`, `node.c`, `hotstart.c`). A MASS inflow into a node holding no water was
+booked as external inflow and then dropped. The fork treats outfalls and other nodes
+apart:
+
+- An outfall with no inflow of its own, also while it draws flow back in, holds the mass
+    and books it as discharged at its next discharge, in the mass balance, the outfall
+    load, and the load it routes onto a subcatchment. Held mass counts as stored mass. A
+    hot start file carries it in an optional `SWMM5-HELDMASS` block at its end, written
+    only when an outfall holds mass, so other files stay byte-identical. EPA's reader
+    ignores the block. The fork looks for the block where the model's outfall and
+    pollutant counts place it, so a truncated block, or one written by a model with
+    other counts, is ignored and its held mass is lost; a block found there with a wrong
+    outfall count or an invalid value stops the run with ERROR 335.
+- At any other node with no water, the mass is taken back out of the external inflow
+    total, and the report gives
+    `WARNING 13: pollutant mass inflow not counted while no water flows to Node <ID>`
+    once per node. Holding the mass there was tried: released into the next wet step, it
+    put tens of thousands of mg/L into the front of the arriving flow, and the
+    continuity error swung from -868% to +24% with the routing step.
+
+Tests: a junction taking 28.317 mg/s of TSS and no water for 2 h, quality continuity
+error pyswmm +49.6%, fork -0.27% with the warning; an outfall with a MASS inflow that
+draws flow back in for 2 h, pyswmm +7.15%, fork +0.08%; an outfall that holds 1 h of
+mass when its run saves a hot start file discharges it in the next run with that run's
+own load, 0.449 lb in all, at 0.000%.
+
+A sharp first flush can show a quality continuity error with no defect behind it. Water
+the routing creates or loses at the front of flow arriving at a dry junction carries the
+concentration of that moment, so the flow continuity error turns into a quality error
+weighted by when the dirty water arrives. Quality routing also moves link mass at the
+previous step's concentration, a lag that shrinks with the routing step. A 36 s pulse of
+500 mg/L ahead of 50 mg/L into a dry junction gives -2.30% under dynamic wave with a 5 s
+step and -1.84% with a 1 s step, against a flow continuity error of -0.18%. Read a
+quality continuity error against the flow error weighted by the concentration at the
+time, and use a short routing step for sharp first flushes.
+
+## Input and hot start files
+
+**44. Non-finite numbers in the input file** (`input.c`). The input reader parsed
+numbers with `strtod`, which reads `inf`, `nan`, and overflowing values such as `1e400`
+as non-finite values, and a model holding one ran to `nan` and `Inf` results. The fork
+refuses them in every field read through that parser, so each stops with
+`ERROR 211: invalid number`. SWMMer's input generator already refuses a non-finite value
+in the rows it builds. Test: `nan`, `1e400`, and `-inf` in three fields. pyswmm runs;
+fork stops with an ERROR 211 line for each.
+
+**45. Hot start files misread runoff buildup** (`hotstart.c`;
+[USEPA#136](https://github.com/USEPA/Stormwater-Management-Model/issues/136)). A hot
+start file holds each subcatchment's pollutant buildup. pyswmm wrote as many values for
+each pollutant's buildup as there are pollutants, where the reader takes one, so for a
+model with two or more pollutants and any land use, every state read after the first
+subcatchment's buildup came from the wrong bytes, node and link states included. The
+fork ports EPA's fix, commit `f89ea176`, which is in EPA's `develop` and 5.3 branch.
+Files that pyswmm, EPA's 5.2 releases, or SWMMer 0.3.0 saved for such models are still
+misread and need to be saved again. Test: restart a model from another run's state 1056
+steps in and compare node depths right after the start with the saved ones. pyswmm: off
+by up to 6.1e30; fork: by 5.8e-8.
+
 ## Storage depth solve
 
 pyswmm's `develop` branch has one result-changing fix that its 5.2.4 release lacks,
@@ -533,17 +637,24 @@ results for the models it names:
 - Dynamic wave conduit seepage larger than the inflow gives a 92 to 97% continuity
     error, even with one barrel
     ([USEPA#216](https://github.com/USEPA/Stormwater-Management-Model/issues/216)).
-- Under kinematic wave, an outfall whose lateral withdrawal exceeds its inflow reports
-    negative pollutant loads and node inflow totals.
-- An inlet whose street ends at an outfall drawing flow back in moves pollutant mass at
-    the outfall's previous-step concentration, so totals drift for a step when the
-    outfall's CONCEN inflow changes.
-- A MASS inflow at an outfall while it draws flow back in may leave the outfall's
-    concentration while its mass is still booked as external inflow; this is not yet
-    tested.
-- The input reader accepts `inf`, `-inf`, `nan`, and overflowing numbers. A lateral
-    inflow of `-inf` at an outfall gives a NaN concentration and infinite mass in the
-    backflow mix of fix 38.
+- Backflow through a conduit that holds water leaves a fixed pollutant mass unbooked,
+    about the conduit's volume times the gap between the boundary's and the network's
+    concentration. In a test model it is 4.7 lb, a quality continuity error of 0.76%,
+    0.45%, and 0.16% for 1, 2, and 6 h of backflow. The mechanism is not yet found.
+- Routing totals weight each step's rates over half of it and half of the next step, so
+    a MASS inflow pulse confined to one step where the step size changes is booked
+    differently from what moves.
+- Fix 43 takes the mass it leaves uncounted off the external inflow total, even when a
+    runoff or LID drain flow too small to count as water brought it.
+- A node that is both one inlet's bypass node and another's capture node keeps one inlet
+    flag, which can skip the capture node's overflow correction. This comes from reading
+    the code and is not yet confirmed by a run.
+- Under kinematic wave, an inlet that captures and returns flow in the same step nets
+    the two, which is approximate when the street's and the sewer's concentrations
+    differ.
+- `START_DRY_DAYS` in `[OPTIONS]`, routing interface files, and climate files are read
+    with `atof` or `sscanf`, which fix 44 leaves as they are, so they still accept
+    non-finite numbers.
 - A routing interface file's negative flow, as fix 39 writes for backflow, is booked as
     negative external inflow. A receiving node that holds no water cannot supply it, and
     the flow continuity error then reads about -1.0e9%.
@@ -576,3 +687,9 @@ results for the models it names:
     Appendix B: hydraulic properties of conduits.
 
 [pr10]: https://github.com/cheginit/Stormwater-Management-Model/pull/10
+[pr12]: https://github.com/cheginit/Stormwater-Management-Model/pull/12
+[pr14]: https://github.com/cheginit/Stormwater-Management-Model/pull/14
+[pr15]: https://github.com/cheginit/Stormwater-Management-Model/pull/15
+[pr16]: https://github.com/cheginit/Stormwater-Management-Model/pull/16
+[pr17]: https://github.com/cheginit/Stormwater-Management-Model/pull/17
+[pr18]: https://github.com/cheginit/Stormwater-Management-Model/pull/18
