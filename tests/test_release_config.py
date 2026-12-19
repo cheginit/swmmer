@@ -1,66 +1,46 @@
-"""Tests for release configuration in pyproject.toml."""
+"""Tests for the release notes script and the changelog it reads."""
 
 from __future__ import annotations
 
 import re
 import runpy
-import tomllib
 from pathlib import Path
 
 import pytest
 
-_PYPROJECT = Path(__file__).parents[1] / "pyproject.toml"
+_ROOT = Path(__file__).parents[1]
+_OLD = "# What's New\n\nIntro.\n\n## v0.1.0 (2026-04-16)\n\n### New Features\n\n- First\n"
 
 
-@pytest.mark.parametrize(
-    ("tag", "is_release"),
-    [
-        ("v0.2.0", True),
-        ("v10.20.300", True),
-        ("0.2.0", False),
-        ("v0.2", False),
-        ("v0.2.0rc1", False),
-        ("v0.2.0-dev", False),
-        ("bk/v0.2.0", False),
-    ],
-)
-def test_changelog_counts_only_release_tags(tag, is_release):
-    pattern = tomllib.loads(_PYPROJECT.read_text())["tool"]["git-cliff"]["git"]["tag_pattern"]
-    assert bool(re.search(pattern, tag)) is is_release
+def _script(name: str) -> dict:
+    return runpy.run_path(str(_ROOT / "scripts" / f"{name}.py"))
 
 
-def _changelog_update():
-    return runpy.run_path(str(_PYPROJECT.parent / "scripts" / "changelog_update.py"))
-
-
-def test_changelog_update_keeps_earlier_releases():
-    old = "# Changelog\n\nIntro.\n\n## [0.1.0] - 2026-04-16\n\n### Added\n\n- First\n"
-    new = _changelog_update()["insert_section"](
-        old, "## [0.2.0] - 2026-12-11\n\n### Added\n\n- Second\n"
+def test_release_notes_are_the_section_body():
+    notes = _script("release_notes")["release_notes"]
+    changelog = _OLD.replace(
+        "## v0.1.0", "## v0.2.0 (2026-12-11)\n\nSummary.\n\n- Second\n\n## v0.1.0"
     )
-    assert new == (
-        "# Changelog\n\nIntro.\n\n## [0.2.0] - 2026-12-11\n\n### Added\n\n- Second\n\n"
-        "## [0.1.0] - 2026-04-16\n\n### Added\n\n- First\n"
+    assert notes(changelog, "v0.2.0") == "Summary.\n\n- Second\n"
+    assert notes(changelog, "v0.1.0") == "### New Features\n\n- First\n"
+    with pytest.raises(ValueError, match=r"no v0\.3\.0 section"):
+        notes(changelog, "v0.3.0")
+
+
+def test_every_release_in_the_changelog_has_notes():
+    text = (_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    versions = re.findall(r"^## (v\d+\.\d+\.\d+) \(\d{4}-\d{2}-\d{2}\)$", text, flags=re.MULTILINE)
+    assert "v0.2.0" in versions
+    assert all(_script("release_notes")["release_notes"](text, v).strip() for v in versions)
+
+
+def test_release_notes_put_each_paragraph_and_item_on_one_line():
+    notes = _script("release_notes")["release_notes"]
+    changelog = _OLD.replace(
+        "## v0.1.0",
+        "## v0.2.0 (2026-12-11)\n\nA summary that\nwraps.\n\n### Bug Fixes\n\n"
+        "- An entry that\n  wraps ([#1](u)).\n- Another.\n\n## v0.1.0",
     )
-
-
-def test_changelog_update_skips_a_release_without_changes():
-    has_entries = _changelog_update()["has_entries"]
-    empty = "## [0.3.0] - 2026-12-11\n\n[0.3.0]: https://github.com/o/r/compare/v0.2.0...v0.3.0\n"
-    assert not has_entries(empty)
-    assert has_entries("## [0.3.0] - 2026-12-11\n\n### Fixed\n\n- Something\n")
-
-
-def test_changelog_update_moves_the_compare_link_to_the_end():
-    old = "# Changelog\n\n## [0.1.0] - 2026-04-16\n\n- First\n"
-    section = "## [0.2.0] - 2026-12-11\n\n- Second\n\n[0.2.0]: https://github.com/o/r/compare/v0.1.0...v0.2.0\n"
-    new = _changelog_update()["insert_section"](old, section)
-    assert new == (
-        "# Changelog\n\n## [0.2.0] - 2026-12-11\n\n- Second\n\n## [0.1.0] - 2026-04-16\n\n- First\n"
-        "\n[0.2.0]: https://github.com/o/r/compare/v0.1.0...v0.2.0\n"
+    assert notes(changelog, "v0.2.0") == (
+        "A summary that wraps.\n\n### Bug Fixes\n\n- An entry that wraps ([#1](u)).\n- Another.\n"
     )
-
-
-def test_changelog_links_resolve_without_github_actions():
-    remote = tomllib.loads(_PYPROJECT.read_text())["tool"]["git-cliff"]["remote"]["github"]
-    assert (remote["owner"], remote["repo"]) == ("cheginit", "swmmer")

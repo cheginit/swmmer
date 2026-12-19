@@ -36,17 +36,17 @@ messages **must** follow this format:
 
 ### Types
 
-| Type       | When to use                            | Changelog section |
-| ---------- | -------------------------------------- | ----------------- |
-| `feat`     | A new feature                          | Added             |
-| `fix`      | A bug fix                              | Fixed             |
-| `perf`     | A performance improvement              | Changed           |
-| `refactor` | Code restructuring, no behavior change | Changed           |
-| `revert`   | Reverting a previous commit            | Fixed             |
-| `docs`     | Documentation only                     | _(skipped)_       |
-| `test`     | Adding or updating tests               | _(skipped)_       |
-| `chore`    | Maintenance, dependencies, tooling     | _(skipped)_       |
-| `ci`       | CI/CD changes                          | _(skipped)_       |
+| Type       | When to use                            |
+| ---------- | -------------------------------------- |
+| `feat`     | A new feature                          |
+| `fix`      | A bug fix                              |
+| `perf`     | A performance improvement              |
+| `refactor` | Code restructuring, no behavior change |
+| `revert`   | Reverting a previous commit            |
+| `docs`     | Documentation only                     |
+| `test`     | Adding or updating tests               |
+| `chore`    | Maintenance, dependencies, tooling     |
+| `ci`       | CI/CD changes                          |
 
 ### Breaking Changes
 
@@ -112,19 +112,28 @@ pixi r docs-serve
 
 ## Managing the Changelog
 
-The changelog is maintained by [git-cliff](https://git-cliff.org) and generated
-automatically from conventional commit messages.
+[towncrier](https://towncrier.readthedocs.io) builds `CHANGELOG.md`, which the website
+shows as What's New, from news fragments. A pull request that changes what users see
+adds `changes/<PR number>.<kind>.md` with one entry: what changed, in the user's terms,
+ending with a period. The kinds are `feature`, `breaking`, `deprecation`, `bugfix`,
+`performance`, `doc`, and `internal`. towncrier adds the pull request link from the file
+name, and the same text in fragments of several pull requests becomes one entry with all
+their links. An entry with no pull request is `+<name>.<kind>.md`.
+
+A pull request that changes nothing users see carries the `no changelog` label. The
+Changelog workflow fails a pull request with neither a fragment nor the label.
 
 ```console
-pixi r changelog                   # preview unreleased changes
-pixi r changelog-update v<version> # add them to CHANGELOG.md as that release
+pixi r -e dev changelog                   # preview the next release section
+pixi r -e dev changelog-update v<version> # write that section and delete the fragments
 ```
-
-Earlier sections stay as written.
 
 ## Releasing
 
-1. Merge the changelog section for the release into `main`.
+1. Merge a release pull request into `main`. It adds the release summary as
+    `changes/+release.summary.md` and runs `pixi r -e dev changelog-update v<version>`,
+    which writes the release's section of `CHANGELOG.md`, dated today. The Release
+    workflow publishes that section as the GitHub release notes.
 1. Run the Release workflow on `main` from the Actions tab. It builds and smoketests
     every wheel and the sdist without publishing, so a runner that never starts shows
     up before a tag exists.
