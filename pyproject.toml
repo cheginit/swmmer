@@ -290,6 +290,7 @@ lint.ignore = [
   "ANN",     # pyright is better at this
   "B905",    # zip without strict is fine in Python 3.11+
   "COM",     # ruff format takes care of our commas
+  "CPY001",  # the LICENSE file carries the copyright notice
   "D107",    # docstrings for __init__ are optional
   "D203",    # conflicts with D211
   "D213",    # conflicts with D212
