@@ -40,7 +40,7 @@ jobs:
     # The cached environment holds the built engine, so key it on the engine source too.
     - id: engine
       run: echo "rev=$(git rev-parse HEAD:extern/Stormwater-Management-Model)" >> "$GITHUB_OUTPUT"
-    - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e  # v0.11.3
+    - uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa  # v0.11.4
       with:
         pixi-version: v0.86.0  # the version that writes pixi.lock; Dependabot does not bump it
         environments: ${{ matrix.environment }}
@@ -62,7 +62,7 @@ jobs:
     # The cached environment holds the built engine, so key it on the engine source too.
     - id: engine
       run: echo "rev=$(git rev-parse HEAD:extern/Stormwater-Management-Model)" >> "$GITHUB_OUTPUT"
-    - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e  # v0.11.3
+    - uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa  # v0.11.4
       with:
         pixi-version: v0.86.0  # the version that writes pixi.lock; Dependabot does not bump it
         environments: typecheck
@@ -75,7 +75,7 @@ jobs:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         persist-credentials: false
-    - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e  # v0.11.3
+    - uses: prefix-dev/setup-pixi@d1af373bdf6d2a003fc7eb787cdc422fc85ab0aa  # v0.11.4
       with:
         pixi-version: v0.86.0  # the version that writes pixi.lock; Dependabot does not bump it
         environments: lint
