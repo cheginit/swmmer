@@ -8,130 +8,127 @@ news fragments that pull requests add to `changes/`. This project follows
 
 ## v0.3.0 (2026-12-14)
 
-### Added
+This release adds `SWMMInputGenerator.from_inp`, which reads an INP file into a
+generator, and `read_report`, which reads a SWMM report. `SWMMResults.to_arrow` exports
+results as one long-format Arrow table and replaces `to_pandas` and `to_xarray`. The
+bundled engine is now built from the cheginit fork of pyswmm's SWMM 5.2.4, whose fixes
+change results for models that use the features they touch. Several values SWMM needs
+are now required, and several defaults now match SWMM's; Breaking Changes lists them.
 
-- Export results as a long-format Arrow table with `to_arrow`, which polars, pandas, and
-    DuckDB read by @cheginit
-- Return the bundled solver's version with `solver_version` by @cheginit
-- Report the bundled solver's version with SWMMer's as build metadata, such as
-    `5.2.4+swmmer.0.3.0` by @cheginit
-- Read and write one [DWF] row per node and constituent (**breaking**) by @cheginit
-- Read and write one [INFLOWS] row per node and constituent (**breaking**) by @cheginit
-- Read potential evaporation from SWMM 5.2 result files by @cheginit
-- Read an INP file into SWMMInputGenerator by @cheginit
-- Read continuity errors, summary tables, and warnings from SWMM reports by @cheginit
-- Read pollutant results by pollutant name by @cheginit
-- Write [TRANSECTS] for IRREGULAR cross-sections by @cheginit
-- Write SWMM sections the generator does not model from text by @cheginit
+### New Features
 
-### Changed
+- `SWMMInputGenerator.from_inp` reads an INP file into a generator. It refuses a file
+    the generator would write back differently.
+- `read_report` reads continuity errors, summary tables, and warnings from SWMM reports,
+    including volume balance errors, run-together numbers, and blank cells, and skips
+    closing notes.
+- `SWMMResults.to_arrow` exports results as a long-format Arrow table, which polars,
+    pandas, and DuckDB read. It comes with the `arrow` extra.
+- `solver_version` returns the bundled solver's version with SWMMer's as build metadata,
+    such as `5.2.4+swmmer.0.3.0`.
+- `SWMMResults` reads potential evaporation from SWMM 5.2 result files.
+- Pollutant results are read by pollutant name.
+- The generator writes [TRANSECTS] for IRREGULAR cross-sections.
+- `SWMMInputGenerator.extra_sections` writes SWMM sections the generator does not model
+    from their text.
 
-- Build the bundled engine from the
+### Breaking Changes
+
+- [DWF] and [INFLOWS] are read and written as one row per node and constituent.
+- `SWMMResults.to_pandas` and `to_xarray`, and the `pandas` and `xarray` extras, are
+    removed. Use `to_arrow` and the `arrow` extra.
+- These values are required: subcatchment area, imperviousness, width, and slope;
+    storage depth and area; the outlet coefficient; and a cross-section for every
+    conduit, orifice, and weir.
+- Conduit offsets default to 0 and weir and orifice flap gates to NO, as SWMM does.
+- Rain gages default to the INTENSITY format, and NRCS design storms to Type II.
+- The storage SurDepth column is named `surcharge_depth`.
+- NRCS storms shorter than a day are nested in the 24-hour curve.
+- `SWMMOptions.from_rain_data` runs the model a day past the end of the rain.
+- `Hyetograph.raingage_props` writes the rain file path as an absolute path.
+- MIN_SLOPE is written in percent, so the default floor is 0.001 m/m.
+
+### Bug Fixes
+
+- The bundled engine is built from the
     [cheginit fork](https://github.com/cheginit/Stormwater-Management-Model) of pyswmm's
-    SWMM 5.2.4 engine, whose fixes below change results for models that use those
-    features by @cheginit
-- Raise RuntimeError for a hyetograph that loses depth by @cheginit
-- Ship the wheel smoketest and its Example 1 model in the sdist, so a package built from
-    the sdist can run Example 1 by @cheginit
+    SWMM 5.2.4 engine. Its fixes below change results for models that use those
+    features.
+- The engine takes the full hydraulic radius of steel and structural plate arch pipes
+    from published tables and computes a custom arch's from its shape. It had run 16%
+    high to 4% low
+    ([cheginit/Stormwater-Management-Model#8](https://github.com/cheginit/Stormwater-Management-Model/pull/8)).
+- Engine snow melt values start at zero. They gave NaN runoff for a zero-area snow
+    surface in some Linux runs
+    ([cheginit/Stormwater-Management-Model#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4)).
+- The engine routes flow in models with nodes but no links, and surcharged storage whose
+    links give no head response, such as a flat outlet rating, drains
+    ([cheginit/Stormwater-Management-Model#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4)).
+- The engine keeps its input directory within its buffer, so a relative input path no
+    longer aborts a fortified Linux build
+    ([cheginit/Stormwater-Management-Model#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4)).
+- Engine MASS external inflows from [INFLOWS] were 28.317 times too small and are fixed
+    ([cheginit/Stormwater-Management-Model#3](https://github.com/cheginit/Stormwater-Management-Model/pull/3)).
+- Engine routing is fixed for adverse conduits, weir dividers in flow units other than
+    CFS and CMS, tidal outfalls, overflow at flood onset, EXTRAN outlets draining
+    surcharged storage, and the variable step of full SLOT conduits, and a run keeps its
+    last second
+    ([cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)).
+- Engine storage volume is fixed below a curve's first depth and above a one-entry
+    curve, as are exfiltration bank area above the peak depth and conduit seepage per
+    barrel
+    ([cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)).
+- Engine full-section geometry of RECT_ROUND bottoms and force mains, and the slope
+    factor of mitered culvert inlets, are fixed
+    ([cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)).
+- Engine CN recovery while water ponds, pollutant mass in ponded water that dries out or
+    evaporates, and system runoff of chained subcatchments are fixed
+    ([cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)).
+- The engine report's stability tables skip outfalls and show object 0
+    ([cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)).
+- Engine exfiltration areas of analytical and paraboloid storage, and the area past a
+    shrinking storage curve's last point, are fixed
+    ([cheginit/Stormwater-Management-Model#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1)).
+- The engine reads every transect when [TRANSECTS] ends the file, is split, or is
+    followed by an empty one, and keeps the channel roughness for a later NC line of
+    zeros
+    ([cheginit/Stormwater-Management-Model#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1)).
+- The bundled engine is updated for storage depths under SI flow units
+    ([#8](https://github.com/cheginit/swmmer/pull/8)).
+- The `runswmm` command runs only the bundled solver. On Windows it could find its own
+    launcher on `PATH` and start itself again.
+- A hyetograph that loses depth raises `RuntimeError`.
+- Profiles draw standard arch and ellipse sizes at their heights, and each pipe at its
+    end inverts.
+- Every node type is colored on the one scale of the node colorbar.
+- Storm durations that are not whole hours are accepted.
+- Conduit length and groundwater surface elevation are required.
+- A regulator keeps its flap gate when its losses row leaves it out.
+- A timeseries rain gage refuses rain units, and a rain file refuses times that have
+    seconds.
+- An outfall with both a tide gate and a route-to subcatchment raises.
+- A None, NaN, or infinite value in an INP row raises.
+- A pollutant inflow without a type is written as a concentration.
+- The default storage coefficient is converted by its exponent in US models.
+- NORMAL_FLOW_LIMITED NONE, which SWMM 5.2 reads, is accepted.
+- REPORT element lists are split into lines SWMM reads whole.
+- [REPORT] is written last, so a transect never ends the file
+    ([#9](https://github.com/cheginit/swmmer/pull/9)).
+- INP numbers are written with ten significant digits
+    ([#4](https://github.com/cheginit/swmmer/pull/4)).
+- `read_inp` drops inline comments and keeps repeated sections.
+- Hyphenated timeseries dates and options are read in any case.
+- Omitted flap gates and a lone storage seepage value are read as SWMM does.
+- INP geometry names are read the way the results reader reads them
+    ([#5](https://github.com/cheginit/swmmer/pull/5)).
+- Element names that are not UTF-8 are read.
+- Cached result names and times are safe from a caller's changes.
+- Calls into libswmm-output on one `SWMMResults` are serialized.
 
-### Removed
+### Internal Changes
 
-- `SWMMResults.to_pandas` and `to_xarray`, and the `pandas` and `xarray` extras, for
-    `to_arrow` and the `arrow` extra (**breaking**) by @cheginit
-
-### Fixed
-
-- Take the engine's full hydraulic radius of steel and structural plate arch pipes from
-    published tables, and compute a custom arch's from its shape, which had run 16% high
-    to 4% low by @cheginit in
-    [cheginit/Stormwater-Management-Model#8](https://github.com/cheginit/Stormwater-Management-Model/pull/8)
-- Run only the bundled solver from the `runswmm` command, which on Windows could find
-    its own launcher on `PATH` and start itself again
-- Start engine snow melt values at zero, which gave NaN runoff for a zero-area snow
-    surface in some Linux runs by @cheginit in
-    [cheginit/Stormwater-Management-Model#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4)
-- Route engine flow in models with nodes but no links, and let surcharged storage whose
-    links give no head response, such as a flat outlet rating, drain by @cheginit in
-    [cheginit/Stormwater-Management-Model#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4)
-- Keep the engine's input directory within its buffer, so a relative input path no
-    longer aborts a fortified Linux build by @cheginit in
-    [cheginit/Stormwater-Management-Model#4](https://github.com/cheginit/Stormwater-Management-Model/pull/4)
-- Fix engine MASS external inflows from `[INFLOWS]`, which were 28.317 times too small
-    by @cheginit in
-    [cheginit/Stormwater-Management-Model#3](https://github.com/cheginit/Stormwater-Management-Model/pull/3)
-- Fix engine routing of adverse conduits, weir dividers in flow units other than CFS and
-    CMS, tidal outfalls, overflow at flood onset, EXTRAN outlets draining surcharged
-    storage, and the variable step of full SLOT conduits, and keep the last second of a
-    run by @cheginit in
-    [cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)
-- Fix engine storage volume below a curve's first depth and above a one-entry curve,
-    exfiltration bank area above the peak depth, and conduit seepage per barrel by
-    @cheginit in
-    [cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)
-- Fix engine full-section geometry of RECT_ROUND bottoms and force mains, and the slope
-    factor of mitered culvert inlets by @cheginit in
-    [cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)
-- Fix engine CN recovery while water ponds, pollutant mass in ponded water that dries
-    out or evaporates, and system runoff of chained subcatchments by @cheginit in
-    [cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)
-- Skip outfalls and show object 0 in the engine report's stability tables by @cheginit
-    in
-    [cheginit/Stormwater-Management-Model#2](https://github.com/cheginit/Stormwater-Management-Model/pull/2)
-- Fix engine exfiltration areas of analytical and paraboloid storage and the area past a
-    shrinking storage curve's last point by @cheginit in
-    [cheginit/Stormwater-Management-Model#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1)
-- Read every engine transect when [TRANSECTS] ends the file, is split, or is followed by
-    an empty one, and keep the channel roughness for a later NC line of zeros by
-    @cheginit in
-    [cheginit/Stormwater-Management-Model#1](https://github.com/cheginit/Stormwater-Management-Model/pull/1)
-- Draw standard arch and ellipse sizes at their heights in profiles by @cheginit
-- Accept storm durations that are not whole hours by @cheginit
-- Read volume balance errors and run-together numbers in SWMM reports by @cheginit
-- Keep a regulator's flap gate when its losses row leaves it out by @cheginit
-- Refuse rain units on a timeseries rain gage by @cheginit
-- Nest NRCS storms shorter than a day in the 24-hour curve (**breaking**) by @cheginit
-- Refuse rain file times that have seconds by @cheginit
-- Run from_rain_data a day past the end of the rain (**breaking**) by @cheginit
-- Require conduit length and groundwater surface elevation by @cheginit
-- Require the outlet coefficient (**breaking**) by @cheginit
-- Require a cross-section for every conduit, orifice, and weir (**breaking**) by
-    @cheginit
-- Name the storage SurDepth column surcharge_depth (**breaking**) by @cheginit
-- Require storage depth and area (**breaking**) by @cheginit
-- Require subcatchment area, imperviousness, width, and slope (**breaking**) by
-    @cheginit
-- Default NRCS design storms to Type II (**breaking**) by @cheginit
-- Default rain gage format to INTENSITY (**breaking**) by @cheginit
-- Default weir and orifice flap gates to NO, as SWMM does (**breaking**) by @cheginit
-- Draw each profile pipe at its end inverts by @cheginit
-- Color every node type on the one scale of the node colorbar by @cheginit
-- Drop inline comments and keep repeated sections in read_inp by @cheginit
-- Accept NORMAL_FLOW_LIMITED NONE, which SWMM 5.2 reads by @cheginit
-- Convert the default storage coefficient by its exponent in US models by @cheginit
-- Write the rain file path from raingage_props as an absolute path (**breaking**) by
-    @cheginit
-- Keep cached result names and times safe from a caller's changes by @cheginit
-- Serialize libswmm-output calls on one SWMMResults by @cheginit
-- Split REPORT element lists into lines SWMM reads whole by @cheginit
-- Raise for an outfall with both a tide gate and a route-to subcatchment by @cheginit
-- Write a pollutant inflow without a type as a concentration by @cheginit
-- Default conduit offsets to 0, as SWMM does (**breaking**) by @cheginit
-- Raise for a None, NaN, or infinite value in an INP row by @cheginit
-- Write [REPORT] last so a transect never ends the file by @cheginit in
-    [#9](https://github.com/cheginit/swmmer/pull/9)
-- Read hyphenated timeseries dates and options in any case by @cheginit
-- Refuse INP files the generator would write back differently by @cheginit
-- Read omitted flap gates and a lone storage seepage value as SWMM does by @cheginit
-- Keep blank report cells in their columns and skip closing notes by @cheginit
-- Update the SWMM engine for storage depths under SI flow units by @cheginit in
-    [#8](https://github.com/cheginit/swmmer/pull/8)
-- Read INP geometry names the way the results reader does by @cheginit in
-    [#5](https://github.com/cheginit/swmmer/pull/5)
-- Write MIN_SLOPE in percent so the default floor is 0.001 m/m (**breaking**) by
-    @cheginit
-- Read element names that are not UTF-8 by @cheginit
-- Write INP numbers with ten significant digits by @cheginit in
-    [#4](https://github.com/cheginit/swmmer/pull/4)
+- The sdist ships the wheel smoketest and its Example 1 model, so a package built from
+    the sdist can run Example 1.
 
 ## v0.2.0 (2026-12-01)
 
