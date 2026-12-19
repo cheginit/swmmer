@@ -15,12 +15,12 @@ _EXAMPLE1 = Path(__file__).parent / "data" / "swmmer" / "test_example1.inp"
 _ENGINE_MODELS = (
     Path(__file__).parents[1] / "extern" / "Stormwater-Management-Model" / "tests" / "solver"
 )
-# Models the reader refuses, with the reason, and one that needs another run's hot start.
+# Models the reader refuses, with the reason, and ones that need another run's hot start.
 _REFUSED = {
     "link_constantinflow.inp": "has 11 values",
     "storage_exfil_si.inp": "the generator writes FUNCTIONAL or TABULAR",
 }
-_NOT_STANDALONE = {"Simulation3.inp"}
+_NOT_STANDALONE = {"Simulation3.inp", "fx-quality_outfall_held_mass_use.inp"}
 # Models the engine rejects on purpose, with the error each raises.
 _ENGINE_REJECTS = {
     "fx-nodes_weir_divider_dynwave.inp": "ERROR 137",
@@ -28,7 +28,10 @@ _ENGINE_REJECTS = {
     "fx-nodes_weir_divider_gpm_equal_flows.inp": "ERROR 137",
 }
 # Models the generator reads but refuses to write, with the reason.
-_WRITE_REFUSED = {"fx-inlet_placement_unknown.inp": "placement 'BOGUS'"}
+_WRITE_REFUSED = {
+    "fx-inlet_placement_unknown.inp": "placement 'BOGUS'",
+    "fx-input_nonfinite_numbers.inp": "a column holds nan",
+}
 
 
 def _engine_models() -> list[Path]:
