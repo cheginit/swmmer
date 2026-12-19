@@ -151,18 +151,28 @@ if.env.CIBUILDWHEEL = false
 if.platform-system = "win32"
 cmake.args = [ "-GNinja" ]
 
+[tool.pixi.workspace.build-variants]
+python = [ "3.12", "3.15" ]
+
+[tool.pixi.workspace]
+channels = [ "conda-forge" ]
+platforms = [ "linux-64", "osx-arm64", "win-64" ]
+preview = [ "pixi-build" ]
+
 [tool.pixi.dependencies]
 # A conda package, so the engine compiles with conda-forge's compilers on every platform.
 swmmer = { path = "." }
 
-[tool.pixi.environments]
-dev = { features = [ "dev", "py315" ] }
-test312 = { features = [ "test", "py312" ] }
-test315 = { features = [ "test", "py315" ] }
-typecheck = { features = [ "typecheck", "py315" ] }
-# The oldest Python, so the audit also resolves the backports it installs.
-lint = { features = [ "lint", "py312" ], no-default-feature = true }
-docs = { features = [ "docs", "py315" ], no-default-feature = true }
+[tool.pixi.pypi-dependencies]
+# swmmer's conda package declares no dependencies, so every Python package comes from PyPI.
+numpy = ">=2"
+
+[tool.pixi.tasks]
+# Tags only a commit already on origin/main. An optional notes file becomes the tag message.
+release = { cmd = "git fetch origin main && git merge-base --is-ancestor HEAD origin/main && git tag -a {{ version }} {% if notes %}-F {{ notes }}{% else %}-m {{ version }}{% endif %} && git push origin refs/tags/{{ version }}", args = [
+  { arg = "version" },
+  { arg = "notes", default = "" },
+] }
 
 [tool.pixi.feature.dev.tasks]
 # Preview unreleased changes without writing to CHANGELOG.md
@@ -212,6 +222,15 @@ html = { cmd = [ "coverage", "html" ], depends-on = [ "report" ] }
 [tool.pixi.feature.typecheck.tasks]
 typecheck = "pyright"
 
+[tool.pixi.environments]
+dev = { features = [ "dev", "py315" ] }
+test312 = { features = [ "test", "py312" ] }
+test315 = { features = [ "test", "py315" ] }
+typecheck = { features = [ "typecheck", "py315" ] }
+# The oldest Python, so the audit also resolves the backports it installs.
+lint = { features = [ "lint", "py312" ], no-default-feature = true }
+docs = { features = [ "docs", "py315" ], no-default-feature = true }
+
 [tool.pixi.package]
 name = "swmmer"
 # Required by pixi; the installed metadata takes its version from git.
@@ -219,6 +238,10 @@ version = "0.0.0"
 
 [tool.pixi.package.build]
 backend = { name = "pixi-build-python", version = "*" }
+
+[tool.pixi.package.build-dependencies]
+cmake = ">=3.23"
+ninja = ">=1.11"
 
 [tool.pixi.package.build.config]
 compilers = [ "c", "cxx" ]
@@ -233,35 +256,12 @@ extra-input-globs = [
 # One CMake tree per Python, so a rebuild recompiles only the changed sources.
 extra-args = [ "-Cbuild-dir=.pixi/swmmer-build/{cache_tag}" ]
 
-[tool.pixi.package.build-dependencies]
-cmake = ">=3.23"
-ninja = ">=1.11"
-
 [tool.pixi.package.host-dependencies]
 # Listing python builds one package per Python in build-variants.
 python = "*"
 scikit-build-core = ">=1"
 setuptools-scm = "*"
 llvm-openmp = "*"
-
-[tool.pixi.pypi-dependencies]
-# swmmer's conda package declares no dependencies, so every Python package comes from PyPI.
-numpy = ">=2"
-
-[tool.pixi.tasks]
-# Tags only a commit already on origin/main. An optional notes file becomes the tag message.
-release = { cmd = "git fetch origin main && git merge-base --is-ancestor HEAD origin/main && git tag -a {{ version }} {% if notes %}-F {{ notes }}{% else %}-m {{ version }}{% endif %} && git push origin refs/tags/{{ version }}", args = [
-  { arg = "version" },
-  { arg = "notes", default = "" },
-] }
-
-[tool.pixi.workspace]
-channels = [ "conda-forge" ]
-platforms = [ "linux-64", "osx-arm64", "win-64" ]
-preview = [ "pixi-build" ]
-
-[tool.pixi.workspace.build-variants]
-python = [ "3.12", "3.15" ]
 
 [tool.cibuildwheel]
 # One interpreter builds each platform's py3-none wheel.
@@ -378,9 +378,9 @@ ignore_decorators = [
 min_confidence = 80
 
 [tool.pyproject-fmt]
-expand_tables = [ "tool.git-cliff", "tool.pixi" ]
 # The newest Python the classifiers list; CI tests it with test315.
 max_supported_python = "3.15"
+expand_tables = [ "tool.git-cliff", "tool.pixi" ]
 
 [tool.pyright]
 pythonVersion = "3.12"
@@ -414,12 +414,15 @@ ini_options.addopts = [
 ini_options.doctest_optionflags = "NORMALIZE_WHITESPACE IGNORE_EXCEPTION_DETAIL NUMBER"
 
 [tool.coverage]
-run.branch = true
-run.parallel = true
 run.source_pkgs = [
   "swmmer",
 ]
+run.branch = true
+run.parallel = true
 paths.source = [ "src", "*/site-packages" ]
+report.omit = [
+  "**/__init__.py",
+]
 report.exclude_lines = [
   "if sys.platform",
   "if TYPE_CHECKING:",
@@ -427,9 +430,6 @@ report.exclude_lines = [
   "pragma: no cover",
 ]
 report.ignore_errors = true
-report.omit = [
-  "**/__init__.py",
-]
 
 [[tool.dynamic-metadata]]
 provider = "scikit_build_core.metadata.setuptools_scm"
