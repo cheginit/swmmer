@@ -51,11 +51,11 @@ scripts.runswmm = "swmmer.run:_runswmm_cli"
 
 [dependency-groups]
 dev = [
-  "git-cliff",
   "ipykernel",
   "ipywidgets",
   "jupytext",
   "nbconvert",
+  "towncrier",
   { include-group = "test" },
   { include-group = "typecheck" },
 ]
@@ -175,10 +175,10 @@ release = { cmd = "git fetch origin main && git merge-base --is-ancestor HEAD or
 ] }
 
 [tool.pixi.feature.dev.tasks]
-# Preview unreleased changes without writing to CHANGELOG.md
-changelog = "git cliff -c pyproject.toml --unreleased"
-# Add the unreleased commits to CHANGELOG.md as the given version
-changelog-update = { cmd = "python scripts/changelog_update.py {{ version }}", args = [ { arg = "version" } ] }
+# Preview the next release section from changes/ without writing anything
+changelog = "towncrier build --draft --version Unreleased"
+# Build the release section of CHANGELOG.md from changes/ and delete the fragments
+changelog-update = { cmd = "towncrier build --yes --version {{ version }}", args = [ { arg = "version" } ] }
 # Sync each .py script to its paired notebook
 nb-sync = "jupytext --sync docs/examples/*.py"
 # Run nb-sync first. The kernel log level hides its warning about unencrypted TCP.
@@ -381,7 +381,7 @@ min_confidence = 80
 [tool.pyproject-fmt]
 # The newest Python the classifiers list; CI tests it with test315.
 max_supported_python = "3.15"
-expand_tables = [ "tool.git-cliff", "tool.pixi" ]
+expand_tables = [ "tool.pixi" ]
 
 [tool.pyright]
 pythonVersion = "3.12"
@@ -432,90 +432,30 @@ report.exclude_lines = [
 ]
 report.ignore_errors = true
 
+[tool.towncrier]
+directory = "changes"
+filename = "CHANGELOG.md"
+start_string = "<!-- towncrier release notes start -->\n"
+template = "changes/template.jinja"
+title_format = "## {version} ({project_date})"
+issue_format = "[#{issue}](https://github.com/cheginit/swmmer/pull/{issue})"
+# The template is Markdown, so no reStructuredText underline goes under a title.
+underlines = [ "", "", "" ]
+wrap = false
+orphan_prefix = "+"
+type = [
+  { directory = "summary", name = "Summary", showcontent = true },
+  { directory = "feature", name = "New Features", showcontent = true },
+  { directory = "breaking", name = "Breaking Changes", showcontent = true },
+  { directory = "deprecation", name = "Deprecations", showcontent = true },
+  { directory = "bugfix", name = "Bug Fixes", showcontent = true },
+  { directory = "performance", name = "Performance", showcontent = true },
+  { directory = "doc", name = "Documentation", showcontent = true },
+  { directory = "internal", name = "Internal Changes", showcontent = true },
+]
+
 [[tool.dynamic-metadata]]
 provider = "scikit_build_core.metadata.setuptools_scm"
-
-[tool.git-cliff.changelog]
-header = """
-# Changelog
-
-All notable changes to this project will be documented in this file.
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-"""
-body = '''{%- macro remote_url() -%}
-  https://github.com/{{ remote.github.owner }}/{{ remote.github.repo }}
-{%- endmacro -%}
-
-{% if version -%}
-## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}
-{% else -%}
-## [Unreleased]
-{% endif -%}
-
-{% for group, commits in commits | group_by(attribute="group") %}
-### {{ group }}
-{%- for commit in commits %}
-- {% if commit.scope %}**{{ commit.scope }}**: {% endif %}{{ commit.message | split(pat="\n") | first | upper_first | trim }}{% if commit.breaking %} (**breaking**){% endif %}{% if commit.remote.username %} by @{{ commit.remote.username }}{% endif %}{% if commit.remote.pr_number %} in [#{{ commit.remote.pr_number }}]({{ self::remote_url() }}/pull/{{ commit.remote.pr_number }}){% endif %}
-{%- endfor %}
-{% endfor %}
-
-{%- if github.contributors | filter(attribute="is_first_time", value=true) | length != 0 %}
-### New Contributors
-{% for contributor in github.contributors | filter(attribute="is_first_time", value=true) %}
-- @{{ contributor.username }} made their first contribution{% if contributor.pr_number %} in [#{{ contributor.pr_number }}]({{ self::remote_url() }}/pull/{{ contributor.pr_number }}){% endif %}
-{%- endfor %}
-{% endif %}
-
-'''
-footer = '''{%- macro remote_url() -%}
-  https://github.com/{{ remote.github.owner }}/{{ remote.github.repo }}
-{%- endmacro -%}
-
-{% for release in releases -%}
-{% if release.version -%}
-{% if release.previous.version -%}
-
-[{{ release.version | trim_start_matches(pat="v") }}]: {{ self::remote_url() }}/compare/{{ release.previous.version }}...{{ release.version }}
-{% endif -%}
-{% else -%}
-{% if release.previous.version -%}
-
-[unreleased]: {{ self::remote_url() }}/compare/{{ release.previous.version }}...HEAD
-{% endif -%}
-{% endif -%}
-{% endfor %}'''
-trim = true
-
-[tool.git-cliff.git]
-conventional_commits = true
-filter_unconventional = true
-split_commits = false
-commit_parsers = [
-  { message = "^feat", group = "Added" },
-  { message = "^fix", group = "Fixed" },
-  { message = "^perf", group = "Changed" },
-  { message = "^refactor", group = "Changed" },
-  { message = "^revert", group = "Fixed" },
-  { message = "^style", group = "Changed" },
-  { message = "^docs", skip = true },
-  { message = "^test", skip = true },
-  { message = "^chore", skip = true },
-  { message = "^ci", skip = true },
-  { message = "^build", skip = true },
-  { message = "\\[skip ci\\]", skip = true },
-  { message = "^[Mm]erge", skip = true },
-]
-protect_breaking_commits = true
-filter_commits = false
-# Only final versions count, so a final's notes start at the previous final, past any rc.
-tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
-topo_order = false
-sort_commits = "newest"
-
-[tool.git-cliff.remote.github]
-owner = "cheginit"
-repo = "swmmer"
 
 [tool.jupytext]
 formats = "ipynb,py:percent"
