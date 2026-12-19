@@ -27,9 +27,9 @@ and tests.
     toolkit and build changes that do not.
 1. **The fork's `develop`**, which adds fixes 1 to 45 below. SWMMer 0.3.0 ships commit
     [`66d90ba`](https://github.com/cheginit/Stormwater-Management-Model/commit/66d90ba),
-    with fixes 1 to 32. SWMMer's `main` builds commit
+    with fixes 1 to 32, and SWMMer 0.4.0 ships commit
     [`287c784`](https://github.com/cheginit/Stormwater-Management-Model/commit/287c784),
-    with all 45, and no SWMMer release ships fixes 33 to 45 yet.
+    with all 45.
 
 None of the fork's fixes is in a pyswmm or EPA release yet. Where an upstream issue
 reports the defect, the entry links it.
