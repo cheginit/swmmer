@@ -6,6 +6,105 @@ news fragments that pull requests add to `changes/`. This project follows
 
 <!-- towncrier release notes start -->
 
+## v0.4.0 (2026-12-19)
+
+This release reads and writes SWMM 5.2 streets and inlets: `[STREETS]`, STREET
+cross-sections, `[INLETS]`, and `[INLET_USAGE]`, which `from_inp` no longer keeps in
+`extra_sections`. The bundled engine moves to the cheginit fork's commit `287c784`,
+whose fixes 33 to 45 change results for grate inlets, outfalls that draw flow back in,
+pollutant routing at nodes with lateral withdrawals or MASS inflows, and hot start files
+of models with two or more pollutants and a land use; the
+[SWMM solver fixes](https://cheginit.github.io/swmmer/solver/) page lists each with the
+models it affects. Hot start files that such models saved with SWMMer 0.3.0 or earlier
+need to be saved again.
+
+### New Features
+
+- `SWMMInputGenerator` reads and writes `[INLETS]` and `[INLET_USAGE]`, through
+    `inlets`, `inlet_usage`, `InletDefaults`, and `InletUsageDefaults`, for every inlet
+    type: GRATE, CURB, COMBINATION, SLOTTED, DROP_GRATE, DROP_CURB, and CUSTOM. It
+    checks that each usage row names a conduit, an inlet, and a capture node, and
+    refuses an inlet whose conduit shape cannot hold it, which SWMM drops with WARNING
+    12, and values SWMM does not read ([#33](https://github.com/cheginit/swmmer/pull/33)).
+- `SWMMInputGenerator` reads and writes SWMM 5.2 streets: the `[STREETS]` section,
+    through `streets` and `StreetDefaults`, and STREET cross-sections, whose Geom1 names
+    a street. It refuses a STREET cross-section on an orifice or weir or one naming an
+    undefined street, and street values SWMM would refuse or ignore
+    ([#33](https://github.com/cheginit/swmmer/pull/33)).
+
+### Breaking Changes
+
+- `SWMMInputGenerator.from_inp` reads `[STREETS]`, `[INLETS]`, and `[INLET_USAGE]` into
+    `streets`, `inlets`, and `inlet_usage`, where it kept them as text in
+    `extra_sections`, and the generator raises `ValueError` when `extra_sections` names
+    one of these sections. Move such text into the new attributes
+    ([#33](https://github.com/cheginit/swmmer/pull/33)).
+
+### Bug Fixes
+
+- Flow an outfall draws back in carries the outfall's CONCEN inflow, or its current
+    concentration for a pollutant without one, and its pollutant mass is booked as
+    external inflow. The routing interface file written by `SAVE OUTFLOWS` holds that
+    backflow as negative discharge
+    ([cheginit/Stormwater-Management-Model#10](https://github.com/cheginit/Stormwater-Management-Model/pull/10))
+    ([#32](https://github.com/cheginit/swmmer/pull/32)).
+- The engine matches grate types exactly, so a `P_BAR-50x100` grate takes its own
+    splash-over curve where it took `P_BAR-50`'s, and a grate type followed by extra
+    characters stops with ERROR 205. An unknown placement keyword in `[INLET_USAGE]`
+    stops with ERROR 205 without reading past the engine's keyword list
+    ([cheginit/Stormwater-Management-Model#9](https://github.com/cheginit/Stormwater-Management-Model/pull/9))
+    ([#32](https://github.com/cheginit/swmmer/pull/32)).
+- Engine outfalls report the flow that leaves the system. Under dynamic wave, an outfall
+    that also loses flow laterally, such as the node at the end of a street whose inlet
+    captures flow, discharges its net flow. Flow an outfall draws back into the network
+    counts as neither discharge nor inflow, also on steps that `SKIP_STEADY_STATE`
+    skips; the node total inflow in the binary output still shows its magnitude
+    ([cheginit/Stormwater-Management-Model#9](https://github.com/cheginit/Stormwater-Management-Model/pull/9))
+    ([#32](https://github.com/cheginit/swmmer/pull/32)).
+- Under kinematic wave, an engine outfall that loses more flow laterally than it
+    receives no longer reports negative discharge in the outfall loading summary and
+    node inflow totals; the binary output is unchanged
+    ([cheginit/Stormwater-Management-Model#16](https://github.com/cheginit/Stormwater-Management-Model/pull/16))
+    ([#37](https://github.com/cheginit/swmmer/pull/37)).
+- A MASS inflow into an engine outfall with no inflow of its own is held until the
+    outfall's next discharge, and a hot start file carries held mass in an optional
+    `SWMM5-HELDMASS` block at its end, which EPA's reader ignores. At any other node
+    with no water, the engine leaves the mass out of its totals and writes
+    `WARNING 13: pollutant mass inflow not counted while no water flows to Node <ID>`
+    ([cheginit/Stormwater-Management-Model#15](https://github.com/cheginit/Stormwater-Management-Model/pull/15))
+    ([#37](https://github.com/cheginit/swmmer/pull/37)).
+- A MASS inflow into an engine node that holds water but has no inflow mixes into that
+    water, where the engine dropped it
+    ([cheginit/Stormwater-Management-Model#14](https://github.com/cheginit/Stormwater-Management-Model/pull/14))
+    ([#37](https://github.com/cheginit/swmmer/pull/37)).
+- Engine hot start files of models with two or more pollutants and a land use hold one
+    buildup value per pollutant, so their node and link states read back correctly. Such
+    files saved by SWMMer 0.3.0 or earlier are still misread and need to be saved again
+    ([cheginit/Stormwater-Management-Model#18](https://github.com/cheginit/Stormwater-Management-Model/pull/18))
+    ([#37](https://github.com/cheginit/swmmer/pull/37)).
+- The engine routes a node's water quality on its inflow before lateral withdrawals,
+    which leave at the node's concentration. Concentrations and quality continuity
+    change for models with negative lateral flows and for dynamic wave inlets whose
+    bypass node takes other inflow: a kinematic wave junction losing half its flow at
+    100 mg/L read 200 mg/L
+    ([cheginit/Stormwater-Management-Model#12](https://github.com/cheginit/Stormwater-Management-Model/pull/12))
+    ([#37](https://github.com/cheginit/swmmer/pull/37)).
+- The engine stops with `ERROR 211: invalid number` on `nan`, `inf`, or an overflowing
+    number such as `1e400` in an input file's numeric fields other than
+    `START_DRY_DAYS`, where it ran to `nan` results
+    ([cheginit/Stormwater-Management-Model#17](https://github.com/cheginit/Stormwater-Management-Model/pull/17))
+    ([#37](https://github.com/cheginit/swmmer/pull/37)).
+
+### Documentation
+
+- The solver page lists more known engine issues, and the inlet row builders note two
+    limits of their checks ([#36](https://github.com/cheginit/swmmer/pull/36)).
+
+### Internal Changes
+
+- The changelog is built from news fragments with towncrier, and the website shows it as
+    What's New ([#31](https://github.com/cheginit/swmmer/pull/31)).
+
 ## v0.3.0 (2026-12-14)
 
 This release adds `SWMMInputGenerator.from_inp`, which reads an INP file into a
