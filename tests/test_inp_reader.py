@@ -23,6 +23,7 @@ _REFUSED = {
 _NOT_STANDALONE = {"Simulation3.inp"}
 # Models the engine rejects on purpose, with the error each raises.
 _ENGINE_REJECTS = {
+    "fx-inlet_placement_unknown.inp": "ERROR 205",
     "fx-nodes_weir_divider_dynwave.inp": "ERROR 137",
     "fx-nodes_weir_divider_equal_flows.inp": "ERROR 137",
     "fx-nodes_weir_divider_gpm_equal_flows.inp": "ERROR 137",

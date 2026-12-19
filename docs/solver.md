@@ -25,15 +25,11 @@ and tests.
 1. **pyswmm `develop`**, which the fork builds on. Beyond the 5.2.4 release it adds one
     change that alters results ([storage depth solve](#storage-depth-solve)) and
     toolkit and build changes that do not.
-1. **The fork's `develop`**, which adds fixes 1 to 32 below. SWMMer 0.3.0 ships commit
-    [`66d90ba`](https://github.com/cheginit/Stormwater-Management-Model/commit/66d90ba).
-1. **The fork's pull request
-    [#9](https://github.com/cheginit/Stormwater-Management-Model/pull/9)**, which adds
-    fixes 33 to 37. It is open, and no SWMMer release ships these fixes yet.
-1. **The fork's pull request
-    [#10](https://github.com/cheginit/Stormwater-Management-Model/pull/10)**, stacked
-    on #9, which adds fixes 38 and 39. It is open, and no SWMMer release ships these
-    fixes yet.
+1. **The fork's `develop`**, which adds fixes 1 to 39 below. SWMMer 0.3.0 ships commit
+    [`66d90ba`](https://github.com/cheginit/Stormwater-Management-Model/commit/66d90ba),
+    with fixes 1 to 32. SWMMer's `main` builds commit
+    [`d6a197c`](https://github.com/cheginit/Stormwater-Management-Model/commit/d6a197c),
+    with all 39, and no SWMMer release ships fixes 33 to 39 yet.
 
 None of the fork's fixes is in a pyswmm or EPA release yet. Where an upstream issue
 reports the defect, the entry links it.
