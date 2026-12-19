@@ -30,6 +30,10 @@ and tests.
 1. **The fork's pull request
     [#9](https://github.com/cheginit/Stormwater-Management-Model/pull/9)**, which adds
     fixes 33 to 37. It is open, and no SWMMer release ships these fixes yet.
+1. **The fork's pull request
+    [#10](https://github.com/cheginit/Stormwater-Management-Model/pull/10)**, stacked
+    on #9, which adds fixes 38 and 39. It is open, and no SWMMer release ships these
+    fixes yet.
 
 None of the fork's fixes is in a pyswmm or EPA release yet. Where an upstream issue
 reports the defect, the entry links it.
@@ -45,7 +49,7 @@ pyswmm's regression suite of 34 models (`swmm-nrtestsuite` v3.3.0), the fork giv
 same binary output as pyswmm's solver for 30; `extran_6`, `Example_4`, and `rain_garden`
 change through fixes 5 and 19, and `user2` through fix 32. Report text changes in 21 of
 the models, through fixes 1, 5, 8, and 17, and in `user3` also through fix 36. Fixes 33
-to 37 change no binary output in the suite.
+to 39 change no binary output in the suite, and fixes 38 and 39 change no report text.
 
 | #   | Fix                                      | Your model is affected if it has                                                               | PR                                                                   |
 | --- | ---------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
@@ -86,6 +90,8 @@ to 37 change no binary output in the suite.
 | 35  | Outfall that also loses flow laterally   | dynamic wave and an outfall with inflow and a lateral outflow, such as an inlet's bypass node  | [#9](https://github.com/cheginit/Stormwater-Management-Model/pull/9) |
 | 36  | Reverse outfall inflow as discharge      | an outfall whose stage drives flow back into the network                                       | [#9](https://github.com/cheginit/Stormwater-Management-Model/pull/9) |
 | 37  | Skipped steps drop reverse inflow        | `SKIP_STEADY_STATE` and an outfall whose stage drives flow back into the network               | [#9](https://github.com/cheginit/Stormwater-Management-Model/pull/9) |
+| 38  | Outfall backflow quality                 | pollutants and an outfall whose stage drives flow back into the network                        | [#10][pr10]                                                          |
+| 39  | Outfall backflow in interface files      | `SAVE OUTFLOWS` and an outfall whose stage drives flow back into the network                   | [#10][pr10]                                                          |
 
 ## Flow routing
 
@@ -452,6 +458,34 @@ gave zero, so the reverse inflow of every skipped step was left out of the mass 
 The fork routes every step while an outfall draws flow back in. Test: the model of fix
 36 with steady-state skipping. Flow continuity error: pyswmm -99.1%, fork -0.041%.
 
+**38. Outfall backflow ignores its concentration inflow** (`qualrout.c`, `routing.c`).
+Flow an outfall draws back in is an external inflow for water quality: it carries the
+outfall's CONCEN inflow, even with no FLOW inflow [UM], which models saltwater or
+contaminant intrusion. EPA added this in Build 5.0.014, and Build 5.0.015 counted
+backflow in the outfall's total inflow, which left the branch that applies the
+concentration unable to run. In pyswmm, backflow carries the outfall's last
+concentration, and the mass it brings in is never booked. The fork gives backflow the
+outfall's CONCEN inflow, or for a pollutant without one, the outfall's current
+concentration, mixes it with the outfall's other inflow after any treatment there, and
+books its mass as external inflow. Test: junction J1 takes 2 cfs at 100 mg/L of TSS and
+NH3 and drains to TIMESERIES outfall O1, whose stage rises above J1 for 2 of 4 hours and
+which has a TSS CONCEN of 500 mg/L. pyswmm: the reversed conduit carries 100 mg/L TSS
+and the quality continuity error is -151.3% for both pollutants; fork: 500 mg/L TSS, 100
+mg/L NH3, and 0.069% and -0.023%. With O1 also taking 1 cfs of dry weather flow at 100
+mg/L, the fork's conduit carries 433.9 mg/L, the conservative mix.
+
+**39. Outfall backflow missing from interface files** (`iface.c`). A routing interface
+file holds the flows discharged at a model's outfalls [UM], and the reader takes a
+negative flow as a withdrawal at the receiving node, at that node's concentration.
+pyswmm wrote an outfall's backflow as positive discharge, and fix 36 alone writes zero;
+the fork writes it as negative discharge, so the receiving model loses the water the
+first model drew back in. Test: the model of fix 36 writes -5.04 cfs in each interface
+file row after the start, where pyswmm wrote 5.04. In a 6-hour model that draws 0.995
+ac-ft back in, a receiving model with 10 cfs of base flow takes 6.152 ac-ft of external
+inflow in pyswmm, 5.157 with zero rows, and 4.162 in the fork, with flow continuity
+errors under 0.05%. A receiving node holding no water cannot supply the withdrawal, and
+its flow continuity error then reads -1.0e9%.
+
 ## Storage depth solve
 
 pyswmm's `develop` branch has one result-changing fix that its 5.2.4 release lacks,
@@ -503,10 +537,11 @@ results for the models it names:
 - Dynamic wave conduit seepage larger than the inflow gives a 92 to 97% continuity
     error, even with one barrel
     ([USEPA#216](https://github.com/USEPA/Stormwater-Management-Model/issues/216)).
-- A CONCEN inflow at an outfall should set the quality of flow entering through it [UM],
-    but the branch that applies it never runs, since the outfall's saved net inflow is
-    zero during reverse flow. Running that branch alone gives wrong concentrations; the
-    fix also needs the mass the reverse flow carries in booked.
+- Under kinematic wave, an outfall whose lateral withdrawal exceeds its inflow reports
+    negative pollutant loads and node inflow totals.
+- An inlet whose street ends at an outfall drawing flow back in moves pollutant mass at
+    the outfall's previous-step concentration, so totals drift for a step when the
+    outfall's CONCEN inflow changes.
 
 ## References
 
@@ -529,3 +564,5 @@ results for the models it names:
     4 to 7: corrugated metal and structural plate pipe-arch properties.
 - [OR-HM] Oregon Department of Transportation (2014). *Hydraulics Manual*, Chapter 8,
     Appendix B: hydraulic properties of conduits.
+
+[pr10]: https://github.com/cheginit/Stormwater-Management-Model/pull/10
