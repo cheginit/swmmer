@@ -1268,6 +1268,10 @@ class InletDefaults:
     ``[INLET_USAGE]`` places a GRATE, CURB, COMBINATION, or SLOTTED inlet in a STREET
     conduit, a drop inlet in a RECT_OPEN or TRAPEZOIDAL one, and a CUSTOM inlet in any
     conduit.
+
+    The grate type check folds case the way Python does, so a non-ASCII look-alike of a
+    keyword, such as GENERIC spelled with a dotless i (U+0131), passes here and SWMM
+    refuses it with ERROR 205.
     """
 
     inlet_type: InletType | None = None
@@ -1358,6 +1362,10 @@ class InletUsageDefaults:
     height and width in m, or ft for US flow units), and AUTOMATIC placement, which
     SWMM sets on sag where the conduit's downstream node has no outflow link and on
     grade elsewhere.
+
+    A divider as the capture node is found only when ``extra_sections`` holds it under
+    the key ``"DIVIDERS"`` with an unquoted name; a lowercase key or a quoted name
+    raises as an undefined capture node.
     """
 
     num_inlets: int = 1

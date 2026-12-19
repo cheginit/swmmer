@@ -538,6 +538,20 @@ results for the models it names:
 - An inlet whose street ends at an outfall drawing flow back in moves pollutant mass at
     the outfall's previous-step concentration, so totals drift for a step when the
     outfall's CONCEN inflow changes.
+- A MASS inflow at an outfall while it draws flow back in may leave the outfall's
+    concentration while its mass is still booked as external inflow; this is not yet
+    tested.
+- The input reader accepts `inf`, `-inf`, `nan`, and overflowing numbers. A lateral
+    inflow of `-inf` at an outfall gives a NaN concentration and infinite mass in the
+    backflow mix of fix 38.
+- A routing interface file's negative flow, as fix 39 writes for backflow, is booked as
+    negative external inflow. A receiving node that holds no water cannot supply it, and
+    the flow continuity error then reads about -1.0e9%.
+- `NODESTATS` in `[REPORT]`, a keyword SWMM 5.2 means to ignore, matches `NODE` by
+    prefix, so `NODESTATS YES` stops the run with ERROR 209 for an undefined object
+    `YES`.
+- The SI header of the Street Flow Summary leaves out the word `Count` above the inlet
+    count column.
 
 ## References
 
